@@ -52,7 +52,7 @@ NuGet associates credentials and package mappings with a feed name. Editing a fe
 | Helm | Named chart repositories | No | Username and token in the selected chart repository's native YAML entry |
 | Conda, RubyGems, Go | Conda channels, gem sources and GOPROXY entries | No | Use the client-specific credential provider |
 | Composer | Named Composer-type entries in repository objects. Use the native editor for arrays and VCS/path types | No | Host-scoped Basic or Bearer in auth.json |
-| WinGet | Native add/remove. Use a replacement source for a new address | Explicit-only search is a separate WinGet setting | Source/provider specific |
+| WinGet | Native add/remove and explicit-search mode. Use a replacement source for a new address | **e** lets you exclude a source from untargeted searches and include it again | Source/provider specific |
 | Chocolatey | Named XML sources without bound credentials | Yes | Use Chocolatey for credential-bound sources |
 | Scoop, vcpkg | Scoop buckets and Git origins, vcpkg Git registry definitions and editable artifact URLs | No | Git credential provider |
 | APT | One-line sources and individual URIs in Deb822 stanzas. Enter a suite and components when adding a source | Yes, one line or an entire Deb822 stanza | APT authentication configuration |

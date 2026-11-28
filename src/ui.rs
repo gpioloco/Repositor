@@ -197,6 +197,7 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str)> {
                     k.extend([("e", "edit"), ("d", "remove")]);
                 }
                 if app.row().is_some_and(|r| r.scope == "WinGet") {
+                    k.push(("e", "search mode"));
                     k.push(("d", "remove"));
                 }
                 if app.row().is_some_and(|r| r.entry.toggle) {

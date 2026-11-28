@@ -74,6 +74,7 @@ pub enum Purpose {
 }
 #[derive(Clone)]
 pub enum Pick {
+    WingetMode,
     Target,
     Editor(Vec<PathBuf>),
     Method(Vec<Method>),
@@ -502,6 +503,19 @@ impl App {
             }
             Key::Char('e') if self.page == Page::Remotes => {
                 let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
+                if let Some(explicit) = r.explicit_search {
+                    self.dialog = Some(Dialog::Pick {
+                        title: "WinGet search mode".into(),
+                        note: format!("{} · {}", r.entry.name, r.entry.url),
+                        options: vec![
+                            "Include in all searches".into(),
+                            "Only when named with --source".into(),
+                        ],
+                        index: usize::from(explicit),
+                        pick: Pick::WingetMode,
+                    });
+                    return Ok(());
+                }
                 if self.login_row() {
                     self.docker_form(Some(r.entry.url.clone()));
                     return Ok(());
@@ -866,6 +880,14 @@ impl App {
     }
     fn change(&mut self, ch: &Change) -> Result<()> {
         let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
+        if r.explicit_search.is_some() && matches!(ch, Change::Toggle) {
+            return self.native_change(
+                Kind::Winget,
+                Some(r.clone()),
+                Change::Toggle,
+                String::new(),
+            );
+        }
         if crate::native_sources::can_edit(r) {
             return self.native_change(
                 self.inv().unwrap().manager.kind,
@@ -1256,6 +1278,11 @@ impl App {
                     Key::Enter | Key::Right | Key::Char('l') => {
                         match pick {
                             Pick::Editor(paths) => self.editor = Some(paths[*index].clone()),
+                            Pick::WingetMode => {
+                                if self.row().and_then(|r| r.explicit_search) != Some(*index == 1) {
+                                    self.change(&Change::Toggle)?;
+                                }
+                            }
                             Pick::Target => self.add_form(*index)?,
                             Pick::Method(methods) => self.credential(methods[*index])?,
                             Pick::Credential(m) => self.auth_form(

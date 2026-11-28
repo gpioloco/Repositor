@@ -33,6 +33,7 @@ pub fn winget_rows(c: &Context) -> Result<Vec<Remote>> {
                 scope: "WinGet",
                 rev: revision(&d.to_string()),
                 toggle_target: None,
+                explicit_search: Some(explicit),
                 annotation: Some(format!(
                     "{} · {}",
                     d["Type"].as_str().unwrap_or("Source"),
@@ -98,6 +99,19 @@ pub fn native(
             }
             Change::Remove => {
                 cmd.args(["source", "remove", "--name", name]);
+            }
+            Change::Toggle => {
+                let explicit = r
+                    .and_then(|r| r.explicit_search)
+                    .ok_or_else(|| anyhow!("Choose a WinGet source"))?;
+                cmd.args([
+                    "source",
+                    "edit",
+                    "--name",
+                    name,
+                    "--explicit",
+                    if explicit { "false" } else { "true" },
+                ]);
             }
             _ => bail!("WinGet changes an address by adding a new source and removing the old one"),
         }

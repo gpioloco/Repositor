@@ -108,6 +108,7 @@ pub struct Remote {
     pub rev: u64,
     pub toggle_target: Option<(Source, u64)>,
     pub annotation: Option<String>,
+    pub explicit_search: Option<bool>,
 }
 
 pub struct Inventory {
@@ -204,6 +205,7 @@ pub fn scan_files(c: &Context) -> Vec<Inventory> {
                         rev,
                         toggle_target: None,
                         annotation: None,
+                        explicit_search: None,
                     });
                 }
                 Ok(())
@@ -221,6 +223,7 @@ pub fn scan_files(c: &Context) -> Vec<Inventory> {
                     rev: 0,
                     toggle_target: None,
                     annotation: None,
+                    explicit_search: None,
                 });
             }
             crate::nuget::layer(&files, &mut remotes);
@@ -242,6 +245,7 @@ pub fn scan_files(c: &Context) -> Vec<Inventory> {
                 rev: 0,
                 toggle_target: None,
                 annotation: None,
+                explicit_search: None,
             });
         };
         let envs: &[&str] = match manager.kind {

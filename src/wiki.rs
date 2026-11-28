@@ -27,7 +27,7 @@ pub fn reference(c: &Context, i: &Inventory, r: Option<&Remote>) -> Reference {
         Winget => (
             "winget source add --name NAME --arg URL",
             "winget source remove --name NAME",
-            "Run winget source export to inspect the managed source database. Adding or removing a source can require an administrator terminal.",
+            "e changes search mode. winget source edit NAME --explicit true excludes a source from untargeted searches. Use false to include it again. Source changes may require an administrator terminal.",
         ),
         Chocolatey => (
             "choco source add --name NAME --source URL",
