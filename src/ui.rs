@@ -252,6 +252,44 @@ pub fn draw(f: &mut Frame, app: &App) {
 }
 
 fn inventory(f: &mut Frame, body: Rect, app: &App) {
+    let body = if app.page == Page::Remotes
+        && let Some(i) = app.inv()
+    {
+        let height = if body.height >= 13 {
+            5
+        } else if body.height >= 9 {
+            4
+        } else {
+            1
+        };
+        let [main, reference] = Layout::vertical([C::Fill(1), C::Length(height)]).areas(body);
+        let wiki = crate::wiki::reference(&app.ctx, i, app.row());
+        let [title, entries] = Layout::vertical([C::Length(1), C::Fill(1)]).areas(reference);
+        heading(f, title, "Quick reference", "w expand");
+        if entries.height > 0 {
+            let lines = [
+                ("Add", wiki.add),
+                ("Remove", wiki.remove),
+                ("Config", &wiki.config),
+            ];
+            let lines = lines
+                .into_iter()
+                .map(|(label, value)| {
+                    Line::from(vec![
+                        Span::styled(format!("{label:<8}"), ink(MUTED)),
+                        Span::styled(
+                            cut(value, entries.width.saturating_sub(8) as usize),
+                            ink(FG),
+                        ),
+                    ])
+                })
+                .collect::<Vec<_>>();
+            f.render_widget(Paragraph::new(lines), entries);
+        }
+        main
+    } else {
+        body
+    };
     let wide = body.width >= 78;
     let (left, right) = if wide {
         let [left, divider, right] =
@@ -432,12 +470,11 @@ fn endpoint(f: &mut Frame, area: Rect, app: &App, wide: bool) {
     let mut fields = vec![
         Line::raw(""),
         Line::styled(clean(&r.entry.name), bold(ACCENT)),
-        Line::styled(app.row_state(), ink(MUTED)),
+        Line::styled(format!("{} · {}", app.row_state(), r.scope), ink(MUTED)),
         Line::raw(""),
     ];
     for (label, val) in [
         ("Endpoint", r.entry.url.clone()),
-        ("Source", app.source_detail()),
         (
             "Reachability",
             output
@@ -458,6 +495,9 @@ fn endpoint(f: &mut Frame, area: Rect, app: &App, wide: bool) {
             Line::styled(clean(&val), ink(FG)),
             Line::raw(""),
         ]);
+    }
+    if let Some(note) = &r.annotation {
+        fields.push(Line::styled(clean(note), ink(MUTED)));
     }
     if r.entry.protected {
         fields.push(Line::styled("Private URL fields hidden", ink(MUTED)));

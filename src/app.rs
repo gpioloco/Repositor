@@ -486,6 +486,27 @@ impl App {
                 self.start_check(Method::Reach, String::new())?
             }
             Key::Char('v') if self.page == Page::Remotes => self.method()?,
+            Key::Char('w') if self.page == Page::Remotes => {
+                let i = self.inv().unwrap();
+                let wiki = crate::wiki::reference(&self.ctx, i, self.row());
+                self.dialog = Some(Dialog::Text {
+                    title: format!("{} · quick reference", i.manager.name),
+                    body: format!("{}\n\nDiscovered files\n{}", wiki.text(), {
+                        let paths = i
+                            .files
+                            .iter()
+                            .filter(|s| s.path.is_file())
+                            .map(|s| s.path.display().to_string())
+                            .collect::<Vec<_>>();
+                        if paths.is_empty() {
+                            "No file-backed definitions found".into()
+                        } else {
+                            paths.join("\n")
+                        }
+                    }),
+                    offset: 0,
+                });
+            }
             Key::Char('L') if self.page == Page::Remotes => {
                 let i = self.inv().unwrap();
                 let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
@@ -1212,4 +1233,4 @@ impl App {
     }
 }
 
-const HELP: &str = "Navigation\n↑ ↓ / k j    Move selection\n← → / h l    Back or open\nEnter        Open selection or details\nPgUp PgDn    Move through a long list\nHome End     First or last row\n\nRepositories\nc            Check reachability\nv            Verify a credential\nL            Re-login to the selected URL\na / e / d    Add, edit URL, remove\nx            Enable or disable\nr            Rescan\n!            Read scan notes\nE            Open native config in your editor\n\nSettings\ns            Open settings\na / e / d    Add, edit, remove stored values\nEnter        Change selected setting\n\nForms\nTab          Next field\nShift+Tab    Previous field\nCtrl+U       Clear field\nCtrl+S       Save or run check\nEsc          Cancel or go back\nq / Ctrl+C   Quit from a main screen";
+const HELP: &str = "Navigation\n↑ ↓ / k j    Move selection\n← → / h l    Back or open\nEnter        Open selection or details\nPgUp PgDn    Move through a long list\nHome End     First or last row\n\nRepositories\nc            Check reachability\nv            Verify a credential\nL            Re-login to the selected URL\na / e / d    Add, edit URL, remove\nx            Enable or disable\nr            Rescan\n!            Read scan notes\nE            Open native config in your editor\nw            Expand commands and config paths\n\nSettings\ns            Open settings\na / e / d    Add, edit, remove stored values\nEnter        Change selected setting\n\nForms\nTab          Next field\nShift+Tab    Previous field\nCtrl+U       Clear field\nCtrl+S       Save or run check\nEsc          Cancel or go back\nq / Ctrl+C   Quit from a main screen";

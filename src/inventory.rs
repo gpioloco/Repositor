@@ -116,6 +116,7 @@ pub struct Inventory {
     pub remotes: Vec<Remote>,
     pub notices: Vec<String>,
     pub targets: Vec<Source>,
+    pub files: Vec<Source>,
 }
 
 pub fn public_url(raw: &str) -> Result<Url> {
@@ -259,13 +260,14 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
             add(n, u, "Built-in");
         }
         let targets = files
-            .into_iter()
+            .iter()
             .filter(|s| {
                 s.editable()
                     && (s.path.is_file()
                         || s.scope == "User"
                         || s.path.parent() == Some(c.cwd.as_path()))
             })
+            .cloned()
             .collect();
         inventories.push(Inventory {
             manager,
@@ -273,6 +275,7 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
             remotes,
             notices,
             targets,
+            files,
         });
     }
     inventories

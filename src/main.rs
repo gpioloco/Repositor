@@ -12,6 +12,7 @@ mod readers;
 mod sources;
 mod storage;
 mod ui;
+mod wiki;
 #[cfg(windows)]
 mod windows;
 mod windows_managers;

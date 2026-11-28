@@ -314,6 +314,17 @@ impl Context {
         Ok(std::process::Command::new(bin))
     }
     pub fn short(&self, path: &Path) -> String {
+        if self.windows {
+            for (root, key) in [
+                (&self.xdg, "%APPDATA%"),
+                (&self.etc, "%ProgramData%"),
+                (&self.home, "%USERPROFILE%"),
+            ] {
+                if let Ok(rest) = path.strip_prefix(root) {
+                    return format!(r"{key}\{}", rest.display());
+                }
+            }
+        }
         path.strip_prefix(&self.home)
             .map(|p| format!("~/{}", p.display()))
             .unwrap_or_else(|_| path.display().to_string())

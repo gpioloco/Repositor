@@ -6,12 +6,16 @@ pub fn create() -> Result<(tempfile::TempDir, Context)> {
     let home = dir.path().join("home");
     let cwd = home.join("work/telemetry");
     let c = Context {
-        xdg: home.join(".config"),
+        xdg: home.join(if cfg!(windows) {
+            "AppData/Roaming"
+        } else {
+            ".config"
+        }),
         etc: dir.path().join("etc"),
         home: home.clone(),
         cwd: cwd.clone(),
         demo: true,
-        windows: false,
+        windows: cfg!(windows),
     };
     fs::create_dir_all(&cwd)?;
     for (path, body) in [
@@ -24,11 +28,15 @@ pub fn create() -> Result<(tempfile::TempDir, Context)> {
             r#"{"remotes":[{"name":"conancenter","url":"https://center2.conan.io","verify_ssl":true},{"name":"engineering","url":"https://packages.example.net/conan/stable","verify_ssl":true},{"name":"nightly","url":"https://packages.example.net/conan/nightly","verify_ssl":true,"disabled":true}]}"#,
         ),
         (
-            home.join(".config/pip/pip.conf"),
+            c.xdg.join(if c.windows {
+                "pip/pip.ini"
+            } else {
+                "pip/pip.conf"
+            }),
             "[global]\nextra-index-url = https://packages.example.net/python/simple/\n",
         ),
         (
-            home.join(".config/uv/uv.toml"),
+            c.xdg.join("uv/uv.toml"),
             "[[index]]\nname='engineering'\nurl='https://packages.example.net/python/simple/'\n",
         ),
         (
@@ -40,15 +48,23 @@ pub fn create() -> Result<(tempfile::TempDir, Context)> {
             r#"{"auths":{"ghcr.io":{},"https://index.docker.io/v1/":{}}}"#,
         ),
         (
-            home.join(".config/docker/daemon.json"),
+            if c.windows {
+                home.join(".docker/daemon.json")
+            } else {
+                c.xdg.join("docker/daemon.json")
+            },
             r#"{"registry-mirrors":["https://mirror.example.net"]}"#,
         ),
         (
-            home.join(".nuget/NuGet/NuGet.Config"),
+            if c.windows {
+                c.xdg.join("NuGet/NuGet.Config")
+            } else {
+                home.join(".nuget/NuGet/NuGet.Config")
+            },
             r#"<configuration><packageSources><add key="Engineering" value="https://packages.example.net/nuget/v3/index.json"/><add key="Nightly" value="https://nightly.example.net/nuget/index.json"/></packageSources><disabledPackageSources><add key="Nightly" value="true"/></disabledPackageSources></configuration>"#,
         ),
         (
-            home.join(".config/helm/repositories.yaml"),
+            c.xdg.join("helm/repositories.yaml"),
             "repositories:\n  - name: platform\n    url: https://charts.example.net/platform/\n",
         ),
         (
