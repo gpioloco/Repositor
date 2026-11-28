@@ -22,6 +22,7 @@ pub fn name_hint(f: F) -> &'static str {
     match f {
         F::Npm => "registry or @scope:registry",
         F::Pip => "global.extra-index-url",
+        F::AptList | F::Deb822 => "Suite and components (e.g. stable main)",
         F::Bun => "registry or @scope",
         F::Mirrors | F::Gem | F::Conda | F::Go => "Assigned automatically",
         F::Yarn => "npmRegistryServer or @scope:registry",
@@ -50,7 +51,7 @@ pub fn apply(
     if let Change::Add { name, url } = change {
         ensure!(source.editable(), "This source is read-only");
         ensure!(
-            simple_name(name),
+            matches!(source.format, F::AptList | F::Deb822) || simple_name(name),
             "Use letters, numbers, dot, colon, dash, @ or underscore in the name"
         );
         public_url(url)?;
@@ -90,7 +91,7 @@ pub fn apply(
                     current.iter().any(|r| r.key == e.key && r.url == e.url),
                     "Entry changed. Refresh and retry"
                 );
-            } else if !matches!(source.format, F::Pip | F::Mirrors) {
+            } else if !matches!(source.format, F::Pip | F::Mirrors | F::AptList | F::Deb822) {
                 ensure!(
                     !current.iter().any(|r| r.key.eq_ignore_ascii_case(name)),
                     "A repository with this name already exists"
@@ -124,7 +125,9 @@ pub fn apply(
                 old,
                 change,
             ),
-            F::Deb822 => deb_toggle(data, name, old.unwrap().enabled),
+            F::AptList | F::Deb822 => {
+                crate::apt::change(source.format, data, name, url, change, old)
+            }
             _ => bail!("This source is read-only"),
         }
     })?;
@@ -506,31 +509,6 @@ fn ini_change(
         (!urls.is_empty()).then(|| urls.join(" ")).as_deref(),
         true,
     )
-}
-
-fn deb_toggle(data: &str, key: &str, enabled: bool) -> Result<String> {
-    let nl = if data.contains("\r\n") { "\r\n" } else { "\n" };
-    let normalized = data.replace("\r\n", "\n");
-    let mut parts: Vec<_> = normalized.split("\n\n").map(str::to_owned).collect();
-    let part = parts
-        .get_mut(key.parse::<usize>()?)
-        .ok_or_else(|| anyhow!("Missing APT stanza"))?;
-    let field = format!("Enabled: {}", if enabled { "no" } else { "yes" });
-    let mut lines: Vec<_> = part.lines().map(str::to_owned).collect();
-    if let Some(line) = lines
-        .iter_mut()
-        .find(|l| l.to_ascii_lowercase().starts_with("enabled:"))
-    {
-        *line = field;
-    } else {
-        lines.push(field);
-    }
-    let final_nl = part.ends_with('\n');
-    *part = lines.join("\n");
-    if final_nl {
-        part.push('\n');
-    }
-    Ok(parts.join("\n\n").replace('\n', nl))
 }
 
 pub fn esc(s: &str) -> String {

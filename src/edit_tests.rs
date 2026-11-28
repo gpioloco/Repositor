@@ -110,6 +110,20 @@ fn core_registry_write_cycles() -> Result<()> {
         ),
         (Kind::Twine, Format::Twine, "team", "", false),
         (
+            Kind::Apt,
+            Format::AptList,
+            "stable main",
+            "deb [signed-by=/etc/vendor.gpg] https://other.example/ stable main\n",
+            true,
+        ),
+        (
+            Kind::Apt,
+            Format::Deb822,
+            "stable main",
+            "Types: deb\nURIs: https://other.example/\nSuites: stable\nComponents: main\nSigned-By: /etc/vendor.gpg\n",
+            true,
+        ),
+        (
             Kind::Uv,
             Format::Uv,
             "team",

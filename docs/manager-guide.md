@@ -55,7 +55,8 @@ NuGet associates credentials and package mappings with a feed name. Editing a fe
 | WinGet | Native add/remove. Use a replacement source for a new address | Explicit-only search is a separate WinGet setting | Source/provider specific |
 | Chocolatey | Named XML sources without bound credentials | Yes | Use Chocolatey for credential-bound sources |
 | Scoop, vcpkg | Scoop buckets and Git origins, vcpkg Git registry definitions and editable artifact URLs | No | Git credential provider |
-| APT, DNF/YUM, Flatpak | Native source file editor | Deb822 stanzas, DNF repo sections and Flatpak remotes | Source/provider specific |
+| APT | One-line sources and individual URIs in Deb822 stanzas. Enter a suite and components when adding a source | Yes, one line or an entire Deb822 stanza | APT authentication configuration |
+| DNF/YUM, Flatpak | Native source file editor | DNF repo sections and Flatpak remotes | Source/provider specific |
 | Maven, Gradle, pacman, Homebrew | Native source file editor and command reference | Source/provider specific | Native credentials or Git |
 
 **E** opens the actual file when a definition needs signing keys, package mappings, executable build logic or another feature outside the built-in forms. **w** shows commands and configuration locations from inside the application. Platform file permissions apply to each operation.

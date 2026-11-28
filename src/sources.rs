@@ -48,11 +48,15 @@ pub struct Source {
 
 impl Source {
     pub fn editable(&self) -> bool {
-        (matches!(self.format, Format::Mirrors | Format::Chocolatey)
-            || !matches!(self.scope, "System" | "Environment"))
+        (matches!(
+            self.format,
+            Format::Mirrors | Format::Chocolatey | Format::AptList | Format::Deb822
+        ) || !matches!(self.scope, "System" | "Environment"))
             && matches!(
                 self.format,
-                Format::Cargo
+                Format::AptList
+                    | Format::Deb822
+                    | Format::Cargo
                     | Format::Conan
                     | Format::Npm
                     | Format::Pip

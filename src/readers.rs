@@ -375,45 +375,6 @@ fn xml_rows(f: F, data: &str, out: &mut Vec<Entry>) -> Result<()> {
     Ok(())
 }
 
-fn apt(f: F, text: &str, out: &mut Vec<Entry>) {
-    if f == F::AptList {
-        for line in text.lines() {
-            let l = line.trim_start();
-            let body = l.trim_start_matches('#').trim_start();
-            if !(body.starts_with("deb ") || body.starts_with("deb-src ")) {
-                continue;
-            }
-            let body = body.split_once(']').map(|(_, r)| r).unwrap_or(body);
-            if let Some(u) = body
-                .split_whitespace()
-                .find(|t| t.contains("://") || t.starts_with("file:"))
-            {
-                let mut r = Entry::new("APT source", u);
-                r.enabled = !l.starts_with('#');
-                out.push(r);
-            }
-        }
-    } else {
-        for (i, block) in text.replace("\r\n", "\n").split("\n\n").enumerate() {
-            let fields = ini::items(block, true);
-            let field = |key: &str| {
-                fields
-                    .iter()
-                    .find(|p| p.key.eq_ignore_ascii_case(key))
-                    .map(|p| p.value.as_str())
-                    .unwrap_or("")
-            };
-            for u in field("URIs").split_whitespace() {
-                let mut r = Entry::new(field("Suites"), u);
-                r.key = i.to_string();
-                r.toggle = true;
-                r.enabled = !field("Enabled").eq_ignore_ascii_case("no");
-                out.push(r);
-            }
-        }
-    }
-}
-
 fn pacman(
     c: &Context,
     path: &Path,
@@ -498,7 +459,7 @@ pub fn parse(c: &Context, kind: Kind, s: &Source, data: &str) -> Result<Vec<Entr
             structured(s.format, &d, &mut out)?;
         }
         F::Nuget | F::Maven => xml_rows(s.format, data, &mut out)?,
-        F::AptList | F::Deb822 => apt(s.format, data, &mut out),
+        F::AptList | F::Deb822 => crate::apt::rows(s.format, data, &mut out),
         F::Pacman => pacman(
             c,
             &s.path,
