@@ -1,11 +1,17 @@
 mod catalog;
+mod ini;
+mod inventory;
+mod readers;
+mod sources;
 use anyhow::Result;
 fn main() -> Result<()> {
     let context = catalog::Context::system()?;
-    for manager in catalog::MANAGERS {
-        if let Some(bin) = manager.bins.iter().find_map(|b| context.program(b)) {
-            println!("{:<14} {}", manager.name, context.short(&bin));
-        }
+    for record in inventory::scan(&context) {
+        println!(
+            "{:<14} {} entries",
+            record.manager.name,
+            record.remotes.len()
+        );
     }
     Ok(())
 }
