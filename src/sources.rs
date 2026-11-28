@@ -50,11 +50,12 @@ impl Source {
     pub fn editable(&self) -> bool {
         (matches!(
             self.format,
-            Format::Mirrors | Format::Chocolatey | Format::AptList | Format::Deb822
+            Format::Mirrors | Format::Chocolatey | Format::AptList | Format::Deb822 | Format::Dnf
         ) || !matches!(self.scope, "System" | "Environment"))
             && matches!(
                 self.format,
                 Format::AptList
+                    | Format::Dnf
                     | Format::Deb822
                     | Format::Cargo
                     | Format::Conan

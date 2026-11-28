@@ -110,6 +110,13 @@ fn core_registry_write_cycles() -> Result<()> {
         ),
         (Kind::Twine, Format::Twine, "team", "", false),
         (
+            Kind::Dnf,
+            Format::Dnf,
+            "staging",
+            "[other]\nname=Other\nbaseurl=https://other.example/\ngpgcheck=1\n",
+            true,
+        ),
+        (
             Kind::Apt,
             Format::AptList,
             "stable main",

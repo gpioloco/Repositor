@@ -310,6 +310,14 @@ fn ini_rows(f: F, data: &str, out: &mut Vec<Entry>) {
             F::Dnf if matches!(k, "baseurl" | "metalink" | "mirrorlist") => {
                 for u in v.split_whitespace() {
                     let mut r = Entry::new(n, u);
+                    r.editable = !entries.iter().any(|i| {
+                        i.section == n
+                            && !i.value.is_empty()
+                            && matches!(
+                                i.key.as_str(),
+                                "username" | "password" | "sslclientkey" | "sslclientcert"
+                            )
+                    });
                     r.toggle = true;
                     r.enabled = !entries.iter().any(|e| {
                         e.section == n

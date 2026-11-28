@@ -419,25 +419,18 @@ fn ini_change(
         );
         return set_ini(data, "", name, (!remove).then_some(url), false);
     }
-    if f == F::Flatpak || f == F::Dnf {
+    if f == F::Dnf {
+        return dnf(data, name, url, old, ch);
+    }
+    if f == F::Flatpak {
         let off = old.unwrap().enabled;
-        return if f == F::Flatpak {
-            set_ini(
-                data,
-                &format!("remote \"{name}\""),
-                "xa.disable",
-                Some(if off { "true" } else { "false" }),
-                false,
-            )
-        } else {
-            set_ini(
-                data,
-                name,
-                "enabled",
-                Some(if off { "0" } else { "1" }),
-                true,
-            )
-        };
+        return set_ini(
+            data,
+            &format!("remote \"{name}\""),
+            "xa.disable",
+            Some(if off { "true" } else { "false" }),
+            false,
+        );
     }
     let items = ini::items(data, true);
     if f == F::Twine {
@@ -507,6 +500,84 @@ fn ini_change(
         section,
         key,
         (!urls.is_empty()).then(|| urls.join(" ")).as_deref(),
+        true,
+    )
+}
+
+fn dnf(data: &str, name: &str, url: &str, old: Option<&Entry>, ch: &Change) -> Result<String> {
+    let header = format!("[{name}]");
+    let mut offset = 0;
+    let mut headers = Vec::new();
+    for line in data.split_inclusive('\n') {
+        if line.trim() == header {
+            headers.push(offset..offset + line.len());
+        }
+        offset += line.len();
+    }
+    if matches!(ch, Change::Add { .. }) {
+        ensure!(
+            !name.contains('@') && headers.is_empty(),
+            "Invalid or existing DNF repository id"
+        );
+        let data = set_ini(data, name, "name", Some(name), true)?;
+        return set_ini(&data, name, "baseurl", Some(url), true);
+    }
+    ensure!(
+        headers.len() == 1,
+        "Missing or duplicate DNF repository section"
+    );
+    let old = old.ok_or_else(|| anyhow!("Missing repository"))?;
+    if matches!(ch, Change::Toggle) {
+        return set_ini(
+            data,
+            name,
+            "enabled",
+            Some(if old.enabled { "0" } else { "1" }),
+            true,
+        );
+    }
+    let items: Vec<_> = ini::items(data, true)
+        .into_iter()
+        .filter(|i| i.section == name)
+        .collect();
+    let urls: Vec<_> = items
+        .iter()
+        .filter(|i| matches!(i.key.as_str(), "baseurl" | "metalink" | "mirrorlist"))
+        .flat_map(|item| {
+            item.value
+                .split_whitespace()
+                .enumerate()
+                .map(move |(i, v)| (item, i, v))
+        })
+        .collect();
+    let matches: Vec<_> = urls
+        .iter()
+        .filter(|(_, _, v)| Entry::new(name, v).url == old.url)
+        .collect();
+    ensure!(
+        matches.len() == 1,
+        "URL must be unique within the DNF section"
+    );
+    if urls.len() == 1 && matches!(ch, Change::Remove) {
+        let mut out = data.to_owned();
+        for i in items.iter().rev() {
+            out.replace_range(i.range.clone(), "");
+        }
+        out.replace_range(headers.remove(0), "");
+        return Ok(out);
+    }
+    let (field, i, _) = matches[0];
+    let mut values: Vec<_> = field.value.split_whitespace().collect();
+    if matches!(ch, Change::Remove) {
+        values.remove(*i);
+    } else {
+        values[*i] = url;
+    }
+    set_ini(
+        data,
+        name,
+        &field.key,
+        (!values.is_empty()).then(|| values.join(" ")).as_deref(),
         true,
     )
 }
