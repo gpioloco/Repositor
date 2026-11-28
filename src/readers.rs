@@ -383,7 +383,9 @@ fn pacman(
         if let Some((key, val)) = line.split_once('=') {
             match key.trim() {
                 "Server" | "CacheServer" => {
-                    row(out, &section, &val.trim().replace("$repo", &section), false)
+                    let mut e = Entry::new(&section, &val.trim().replace("$repo", &section));
+                    e.defined_in = Some(path.to_owned());
+                    out.push(e);
                 }
                 "Include" => {
                     let val = val.trim();

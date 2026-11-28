@@ -41,6 +41,7 @@ pub fn clean(s: &str) -> String {
 
 #[derive(Clone, Debug)]
 pub struct Entry {
+    pub defined_in: Option<PathBuf>,
     pub name: String,
     pub url: String,
     pub enabled: bool,
@@ -88,6 +89,7 @@ impl Entry {
             (clean(plain), false)
         };
         Self {
+            defined_in: None,
             name: clean(name),
             url,
             enabled: true,
@@ -111,6 +113,14 @@ pub struct Remote {
     pub explicit_search: Option<bool>,
 }
 
+impl Remote {
+    pub fn source_path(&self) -> Option<&Path> {
+        self.entry
+            .defined_in
+            .as_deref()
+            .or_else(|| self.source.as_ref().map(|s| s.path.as_path()))
+    }
+}
 pub struct Inventory {
     pub manager: &'static Manager,
     pub executable: Option<PathBuf>,

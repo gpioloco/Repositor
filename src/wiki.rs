@@ -180,8 +180,8 @@ pub fn reference(c: &Context, i: &Inventory, r: Option<&Remote>) -> Reference {
             "Use flatpak remote-modify --user --disable NAME or --enable NAME. Use --system for the system installation.",
         ),
     };
-    let config = if let Some(s) = src {
-        c.short(&s.path)
+    let config = if let Some(path) = r.and_then(Remote::source_path) {
+        c.short(path)
     } else if i.manager.kind == Winget {
         "WinGet source database · winget source export".into()
     } else if i.manager.kind == Docker {

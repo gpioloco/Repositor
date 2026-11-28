@@ -75,8 +75,12 @@ fn open_editor(path: &std::path::Path) -> Result<()> {
     let line = env::var("VISUAL")
         .or_else(|_| env::var("EDITOR"))
         .unwrap_or_else(|_| if cfg!(windows) { "notepad.exe" } else { "vi" }.into());
-    let args = shell_words::split(&line)
-        .map_err(|_| anyhow!("Check the quoting in your editor command"))?;
+    let args = if std::path::Path::new(&line).is_file() {
+        vec![line]
+    } else {
+        shell_words::split(&line)
+            .map_err(|_| anyhow!("Check the quoting in your editor command"))?
+    };
     let (bin, args) = args
         .split_first()
         .ok_or_else(|| anyhow!("Editor command is empty"))?;

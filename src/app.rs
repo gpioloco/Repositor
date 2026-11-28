@@ -362,6 +362,16 @@ impl App {
         }
     }
     fn on_page(&mut self, key: Key) -> Result<()> {
+        let editor_managed = self.page == Page::Remotes
+            && self
+                .inv()
+                .is_some_and(|i| matches!(i.manager.kind, Kind::Gradle | Kind::Pacman));
+        let adding_in_editor = key == Key::Char('a') && editor_managed;
+        let key = if editor_managed && matches!(key, Key::Char('a' | 'e' | 'd')) {
+            Key::Char('E')
+        } else {
+            key
+        };
         let delta = match key {
             Key::Char('j') | Key::Down => Some(1),
             Key::Char('k') | Key::Up => Some(-1),
@@ -614,16 +624,24 @@ impl App {
             }
             Key::Char('E') if self.page != Page::Settings => {
                 if self.page == Page::Remotes
-                    && let Some(s) = self.row().and_then(|r| r.source.as_ref())
+                    && !adding_in_editor
+                    && let Some(p) = self.row().and_then(Remote::source_path)
                 {
-                    self.editor = Some(s.path.clone());
+                    self.editor = Some(p.to_owned());
                 } else {
                     let i = self.inv().ok_or_else(|| anyhow!("Select a manager"))?;
-                    let paths: Vec<_> = crate::sources::sources(&self.ctx, i.manager.kind)
+                    let mut paths: Vec<_> = crate::sources::sources(&self.ctx, i.manager.kind)
                         .into_iter()
                         .filter(|s| s.path.is_file())
                         .map(|s| s.path)
                         .collect();
+                    if paths.is_empty() {
+                        match i.manager.kind {
+                            Kind::Gradle => paths.push(self.ctx.cwd.join("settings.gradle.kts")),
+                            Kind::Pacman => paths.push(self.ctx.etc.join("pacman.conf")),
+                            _ => {}
+                        }
+                    }
                     ensure!(!paths.is_empty(), "No native configuration file found");
                     if paths.len() == 1 {
                         self.editor = Some(paths[0].clone());
@@ -658,9 +676,8 @@ impl App {
     pub fn origin(&self) -> String {
         self.row()
             .map(|r| {
-                r.source
-                    .as_ref()
-                    .map(|s| self.ctx.short(&s.path))
+                r.source_path()
+                    .map(|p| self.ctx.short(p))
                     .unwrap_or_else(|| r.scope.into())
             })
             .unwrap_or_default()
@@ -811,7 +828,15 @@ impl App {
         if s.format == Format::Maven && s.scope == "User" {
             fields.push(Field::new("Mirror of (ids or pattern)", "central", false));
         }
-        fields.push(Field::new("URL", "", false));
+        fields.push(Field::new(
+            if s.format == Format::Nuget {
+                "URL or folder path"
+            } else {
+                "URL"
+            },
+            "",
+            false,
+        ));
         let mut note = self.ctx.short(&s.path);
         if s.format == Format::Nuget {
             note.push_str("\nChoose a unique feed name. NuGet looks up credentials by name.");

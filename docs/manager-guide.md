@@ -62,7 +62,7 @@ NuGet also accepts local folders, relative paths and Windows network shares. For
 | Flatpak | Native remote-add, remote-modify and remote-delete for user and system installations | Yes | Source/provider specific |
 | Maven | Add a POM repository or a user settings mirror with its mirrorOf pattern. Edit and remove declared repositories, including profile and plugin endpoints | Profile and policy specific | Maven server credentials |
 | Homebrew | Add and remove taps with brew, or edit the selected Git origin | No | Git credential provider |
-| Gradle, pacman | Native source file editor and command reference | Source/provider specific | Native credentials |
+| Gradle, pacman | **a**, **e** and **d** open the native source editor. For pacman, the selected server opens its defining mirror list, while **a** opens pacman.conf | Source/provider specific | Native credentials |
 
 **E** opens the actual file when a definition needs signing keys, package mappings, executable build logic or another feature outside the built-in forms. **w** shows commands and configuration locations from inside the application. Platform file permissions apply to each operation.
 

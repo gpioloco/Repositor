@@ -48,7 +48,7 @@ pub fn apply(
     old: Option<&Entry>,
     change: &Change,
 ) -> Result<()> {
-    if let Change::Add { name, url } = change {
+    if let Change::Add { name, .. } = change {
         ensure!(source.editable(), "This source is read-only");
         ensure!(
             matches!(source.format, F::AptList | F::Deb822) || simple_name(name),
