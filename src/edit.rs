@@ -113,7 +113,17 @@ pub fn apply(
             F::Go => go(data, name, url, change),
             F::Chocolatey => crate::windows_managers::choco_edit(data, name, url, change),
             F::Vcpkg => crate::windows_managers::vcpkg_change(source, data, name, url, change, ""),
-            F::Nuget => nuget(data, name, url, old, change),
+            F::Nuget => nuget(
+                if rev.is_none() && source.scope == "User" {
+                    crate::nuget::INITIAL_USER_CONFIG
+                } else {
+                    data
+                },
+                name,
+                url,
+                old,
+                change,
+            ),
             F::Deb822 => deb_toggle(data, name, old.unwrap().enabled),
             _ => bail!("This source is read-only"),
         }
@@ -613,27 +623,6 @@ fn nuget(data: &str, name: &str, url: &str, old: Option<&Entry>, ch: &Change) ->
     } else {
         data
     };
-    if !matches!(ch, Change::Toggle) {
-        let doc = roxmltree::Document::parse(data).map_err(|_| anyhow!("Invalid NuGet XML"))?;
-        let encoded = name.replace(' ', "_x0020_");
-        ensure!(
-            !doc.descendants()
-                .any(|n| n.parent_element().is_some_and(|p| p
-                    .tag_name()
-                    .name()
-                    .eq_ignore_ascii_case("packageSourceCredentials"))
-                    && n.tag_name().name().eq_ignore_ascii_case(&encoded)),
-            "Source has bound credentials. Disable it or update it with NuGet"
-        );
-        if matches!(ch, Change::Remove) {
-            ensure!(
-                !doc.descendants().any(|n| n.has_tag_name("packageSource")
-                    && n.attribute("key")
-                        .is_some_and(|k| k.eq_ignore_ascii_case(name))),
-                "Source has package mappings. Update those mappings first"
-            );
-        }
-    }
     match ch {
         Change::Toggle => xml_set(
             data,
@@ -646,7 +635,12 @@ fn nuget(data: &str, name: &str, url: &str, old: Option<&Entry>, ch: &Change) ->
             }),
         ),
         Change::Remove => xml_set(
-            &xml_set(data, "disabledPackageSources", name, None)?,
+            &xml_set(
+                &crate::nuget::remove_credential(data, name)?,
+                "disabledPackageSources",
+                name,
+                None,
+            )?,
             "packageSources",
             name,
             None,

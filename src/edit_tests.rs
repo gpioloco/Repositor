@@ -188,6 +188,17 @@ fn nuget_xml_preserves_extra_attributes_and_handles_empty_sections() -> Result<(
         true,
     )?;
     assert!(roxmltree::Document::parse(&data).is_ok());
+    let data = exercise(
+        Kind::Nuget,
+        Format::Nuget,
+        "team",
+        r#"<configuration>
+<packageSourceCredentials><team><add key="Username" value="old"/></team><other><add key="Username" value="keep"/></other></packageSourceCredentials>
+<packageSourceMapping><packageSource key="team"><package pattern="Example.*"/></packageSource></packageSourceMapping></configuration>"#,
+        true,
+    )?;
+    assert!(!data.contains("value=\"old\""));
+    assert!(data.contains("value=\"keep\"") && data.contains("Example.*"));
     Ok(())
 }
 
@@ -209,6 +220,7 @@ fn nuget_inherited_flags_and_clear_follow_directory_order() -> Result<()> {
         .iter()
         .find(|r| r.entry.name == "Engineering")
         .unwrap();
+    assert!(!i.remotes.iter().any(|r| r.entry.name == "nuget.org"));
     assert!(!eng.entry.enabled);
     let (origin, rev) = eng.toggle_target.as_ref().unwrap();
     assert_eq!(origin.path, project);

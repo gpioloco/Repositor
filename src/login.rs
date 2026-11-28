@@ -244,7 +244,16 @@ impl Login {
             storage::update(path, self.rev, true, |data| match self.backend {
                 Backend::Npm => npm(data, &u, user, token),
                 Backend::Yarn => yarn(data, &u, user, token),
-                Backend::Nuget => crate::nuget::credential(data, &self.name, user, token),
+                Backend::Nuget => crate::nuget::credential(
+                    if self.rev.is_none() {
+                        crate::nuget::INITIAL_USER_CONFIG
+                    } else {
+                        data
+                    },
+                    &self.name,
+                    user,
+                    token,
+                ),
                 Backend::Netrc => netrc(data, u.host_str().unwrap(), user, token),
                 Backend::InlinePip => inline_pip(data, &self.remote.entry.key, &u, user, token),
                 Backend::Twine => {

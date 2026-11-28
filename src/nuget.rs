@@ -4,6 +4,9 @@ use crate::{
 };
 use std::collections::HashMap;
 
+pub const DEFAULT_URL: &str = "https://api.nuget.org/v3/index.json";
+pub const INITIAL_USER_CONFIG: &str = "<configuration>\n  <packageSources>\n    <add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" protocolVersion=\"3\" />\n  </packageSources>\n</configuration>\n";
+
 // Resolve clear and disable directives in config order while retaining every definition
 // in the inventory. The alternate Mono user file belongs to a separate client.
 pub fn layer(sources: &[Source], rows: &mut [Remote]) {
@@ -22,6 +25,9 @@ pub fn layer(sources: &[Source], rows: &mut [Remote]) {
         )
     });
     let mut effective = HashMap::<String, usize>::new();
+    if let Some(i) = rows.iter().position(|r| r.scope == "Built-in") {
+        effective.insert("nuget.org".into(), i);
+    }
     let mut flags = HashMap::<String, (bool, usize, u64)>::new();
     let mut cleared = None;
     for (rank, s) in files.iter().enumerate() {
@@ -142,6 +148,27 @@ pub fn has_credentials(data: &str, name: &str) -> anyhow::Result<bool> {
                     .eq_ignore_ascii_case("packageSourceCredentials")
             })
     }))
+}
+pub fn remove_credential(data: &str, name: &str) -> anyhow::Result<String> {
+    let xml =
+        roxmltree::Document::parse(data).map_err(|_| anyhow::anyhow!("Invalid NuGet config"))?;
+    let encoded = encoded_name(name);
+    let mut out = data.to_owned();
+    let nodes: Vec<_> = xml
+        .root_element()
+        .children()
+        .filter(|n| {
+            n.tag_name()
+                .name()
+                .eq_ignore_ascii_case("packageSourceCredentials")
+        })
+        .flat_map(|p| p.children())
+        .filter(|n| n.is_element() && n.tag_name().name().eq_ignore_ascii_case(&encoded))
+        .collect();
+    for n in nodes.into_iter().rev() {
+        out.replace_range(n.range(), "");
+    }
+    Ok(out)
 }
 pub fn append_child(
     out: &mut String,

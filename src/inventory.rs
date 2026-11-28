@@ -150,7 +150,6 @@ fn implicit(k: Kind) -> Option<(&'static str, &'static str)> {
         Npm | Pnpm | Bun => Some(("npm registry", "https://registry.npmjs.org/")),
         Yarn => Some(("Yarn registry", "https://registry.yarnpkg.com/")),
         Docker => Some(("Docker Hub", "https://registry-1.docker.io/")),
-        Nuget => Some(("nuget.org", "https://api.nuget.org/v3/index.json")),
         Gem => Some(("RubyGems.org", "https://rubygems.org/")),
         Composer => Some(("Packagist", "https://repo.packagist.org/")),
         Go => Some(("Go module proxy", "https://proxy.golang.org/")),
@@ -214,7 +213,18 @@ pub fn scan_files(c: &Context) -> Vec<Inventory> {
             }
         }
         if manager.kind == Kind::Nuget {
+            if !files.iter().any(|s| s.scope == "User" && s.path.is_file()) {
+                remotes.push(Remote {
+                    entry: Entry::new("nuget.org", crate::nuget::DEFAULT_URL),
+                    source: None,
+                    scope: "Built-in",
+                    rev: 0,
+                    toggle_target: None,
+                    annotation: None,
+                });
+            }
             crate::nuget::layer(&files, &mut remotes);
+            remotes.retain(|r| r.scope != "Built-in" || r.annotation.is_none());
         }
         let specific = remotes.iter().any(|r| {
             r.source

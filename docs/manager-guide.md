@@ -35,6 +35,8 @@ ProjectQ inventories repository definitions for the current user, working direct
 
 The optional brand glyphs come from the Nerd Fonts glyph map. Ecosystem glyphs stand in for clients without a dedicated brand mark. Plain two-character marks work with standard monospace fonts. [Nerd Fonts glyph map](https://github.com/ryanoasis/nerd-fonts/blob/master/glyphnames.json)
 
+NuGet associates credentials and package mappings with a feed name. Editing a feed URL keeps those associations. Removing a feed also removes its local credential and disabled flag. Mappings and credentials in other configuration files can still refer to that name. ProjectQ shows the first-run nuget.org default only when applicable.
+
 ## Operations by source type
 
 | Client or source type | Add, edit, remove in ProjectQ | Temporary disable | Same-URL re-login |

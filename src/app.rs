@@ -504,9 +504,13 @@ impl App {
                     r.entry.editable || crate::windows_managers::is_bucket(r),
                     "This entry is read-only"
                 );
+                let mut note = self.origin();
+                if self.inv().unwrap().manager.kind == Kind::Nuget {
+                    note.push_str("\nSaved credentials follow this feed name to the new URL.");
+                }
                 self.form(
                     "Edit endpoint",
-                    &self.origin(),
+                    &note,
                     vec![Field::new("URL", &r.entry.url, false)],
                     Purpose::Edit,
                 );
@@ -530,9 +534,13 @@ impl App {
                     return Ok(());
                 }
                 ensure!(r.entry.editable, "This entry is read-only");
+                let mut note = format!("{}\n{}\n{}", r.entry.name, r.entry.url, self.origin());
+                if self.inv().unwrap().manager.kind == Kind::Nuget {
+                    note.push_str("\nAlso removes this feed's login from this file. Package mappings stay in place.");
+                }
                 self.dialog = Some(Dialog::Confirm {
                     title: "Remove repository?".into(),
-                    note: format!("{}\n{}\n{}", r.entry.name, r.entry.url, self.origin()),
+                    note,
                     action: Delete::Remote,
                 });
             }
@@ -779,12 +787,11 @@ impl App {
             ];
         }
         fields.push(Field::new("URL", "", false));
-        self.form(
-            "Add repository",
-            &self.ctx.short(&s.path),
-            fields,
-            Purpose::Add(s, rev),
-        );
+        let mut note = self.ctx.short(&s.path);
+        if s.format == Format::Nuget {
+            note.push_str("\nChoose a unique feed name. NuGet looks up credentials by name.");
+        }
+        self.form("Add repository", &note, fields, Purpose::Add(s, rev));
         Ok(())
     }
     pub fn login_row(&self) -> bool {
