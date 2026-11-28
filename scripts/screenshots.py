@@ -18,7 +18,7 @@ OUTPUT = ROOT / "docs" / "screenshots"
 
 
 class Terminal:
-    def __init__(self, cols, rows):
+    def __init__(self, cols, rows, *, args=("--demo",), env=None, cwd=ROOT):
         self.master, slave = pty.openpty()
         self.slave = slave
         self.before = termios.tcgetattr(slave)
@@ -26,10 +26,10 @@ class Terminal:
         self.resize(cols, rows)
         self.stream = pyte.Stream(self.screen)
         self.decoder = codecs.getincrementaldecoder("utf-8")()
-        env = dict(os.environ, TERM="xterm-256color")
+        env = dict(os.environ if env is None else env, TERM="xterm-256color")
         env.pop("NO_COLOR", None)
         self.proc = subprocess.Popen(
-            [ROOT / "target/debug/projectq", "--demo"], cwd=ROOT, env=env,
+            [ROOT / "target/debug/projectq", *args], cwd=cwd, env=env,
             stdin=slave, stdout=slave, stderr=slave,
         )
 
