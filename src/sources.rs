@@ -299,10 +299,16 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
                 add(F::Nuget, x.join("NuGet/NuGet.Config"), "Mono user");
             }
             for a in p.ancestors() {
-                for n in ["NuGet.Config", "nuget.config", "NuGet.config"] {
-                    if a.join(n).is_file() {
-                        add(F::Nuget, a.join(n), "Project");
-                    }
+                let mut found: Vec<_> = fs::read_dir(a)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter(|d| d.file_name().eq_ignore_ascii_case("nuget.config"))
+                    .map(|d| d.path())
+                    .collect();
+                found.sort();
+                for path in found {
+                    add(F::Nuget, path, "Project");
                 }
             }
             let extra = if c.windows {
