@@ -11,6 +11,8 @@ mod readers;
 mod sources;
 mod storage;
 mod ui;
+#[cfg(windows)]
+mod windows;
 mod yaml;
 
 #[cfg(test)]
@@ -23,6 +25,7 @@ use crossterm::{
     event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
     execute,
 };
+#[cfg(unix)]
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM},
     flag,
@@ -62,7 +65,7 @@ impl Drop for Restore {
 fn open_editor(path: &std::path::Path) -> Result<()> {
     let line = env::var("VISUAL")
         .or_else(|_| env::var("EDITOR"))
-        .unwrap_or_else(|_| "vi".into());
+        .unwrap_or_else(|_| if cfg!(windows) { "notepad.exe" } else { "vi" }.into());
     let args = shell_words::split(&line)
         .map_err(|_| anyhow!("Check the quoting in your editor command"))?;
     let (bin, args) = args
@@ -77,6 +80,7 @@ fn open_editor(path: &std::path::Path) -> Result<()> {
 }
 fn interactive(mut app: App) -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
+    #[cfg(unix)]
     for sig in [SIGHUP, SIGINT, SIGTERM] {
         flag::register(sig, Arc::clone(&stop))?;
     }

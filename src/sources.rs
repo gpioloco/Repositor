@@ -80,7 +80,7 @@ fn files(dir: &Path, suffix: &str) -> Vec<PathBuf> {
             p.is_file()
                 && p.file_name()
                     .and_then(|s| s.to_str())
-                    .is_some_and(|n| n.ends_with(suffix))
+                    .is_some_and(|n| n.to_ascii_lowercase().ends_with(suffix))
         })
         .collect();
     found.sort();
@@ -139,17 +139,27 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
             "User",
         ),
         Kind::Pip => {
-            add(F::Pip, x.join("pip/pip.conf"), "User");
-            add(F::Pip, h.join(".pip/pip.conf"), "User");
-            add(F::Pip, e.join("pip.conf"), "System");
-            for path in std::env::split_paths(
-                &c.var("XDG_CONFIG_DIRS")
-                    .unwrap_or_else(|| e.join("xdg").display().to_string()),
-            ) {
-                add(F::Pip, path.join("pip/pip.conf"), "System");
+            if c.windows {
+                add(F::Pip, x.join("pip/pip.ini"), "User");
+                add(F::Pip, h.join("pip/pip.ini"), "User");
+                add(F::Pip, e.join("pip/pip.ini"), "System");
+            } else {
+                add(F::Pip, x.join("pip/pip.conf"), "User");
+                add(F::Pip, h.join(".pip/pip.conf"), "User");
+                add(F::Pip, e.join("pip.conf"), "System");
+                for path in std::env::split_paths(
+                    &c.var("XDG_CONFIG_DIRS")
+                        .unwrap_or_else(|| e.join("xdg").display().to_string()),
+                ) {
+                    add(F::Pip, path.join("pip/pip.conf"), "System");
+                }
             }
             if let Some(v) = c.var("VIRTUAL_ENV") {
-                add(F::Pip, Path::new(&v).join("pip.conf"), "Environment");
+                add(
+                    F::Pip,
+                    Path::new(&v).join(if c.windows { "pip.ini" } else { "pip.conf" }),
+                    "Environment",
+                );
             }
             if let Some(v) = c.var("PIP_CONFIG_FILE") {
                 add(F::Pip, PathBuf::from(v), "Environment");
@@ -238,6 +248,14 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
                 ),
                 "System",
             );
+            if c.windows {
+                add(
+                    F::Npm,
+                    c.path_var("NPM_CONFIG_PREFIX", x.join("npm"))
+                        .join("etc/npmrc"),
+                    "System",
+                );
+            }
             if let Some(bin) = c.program("npm").and_then(|p| fs::canonicalize(p).ok())
                 && let Some(prefix) = bin
                     .ancestors()
@@ -254,12 +272,32 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
                     .join("config.json"),
                 "User",
             );
-            add(F::Mirrors, x.join("docker/daemon.json"), "User");
-            add(F::Mirrors, e.join("docker/daemon.json"), "System");
+            add(
+                F::Mirrors,
+                if c.windows {
+                    h.join(".docker/daemon.json")
+                } else {
+                    x.join("docker/daemon.json")
+                },
+                "User",
+            );
+            add(
+                F::Mirrors,
+                e.join(if c.windows {
+                    "docker/config/daemon.json"
+                } else {
+                    "docker/daemon.json"
+                }),
+                "System",
+            );
         }
         Kind::Nuget => {
-            add(F::Nuget, h.join(".nuget/NuGet/NuGet.Config"), "User");
-            add(F::Nuget, x.join("NuGet/NuGet.Config"), "Mono user");
+            if c.windows {
+                add(F::Nuget, x.join("NuGet/NuGet.Config"), "User");
+            } else {
+                add(F::Nuget, h.join(".nuget/NuGet/NuGet.Config"), "User");
+                add(F::Nuget, x.join("NuGet/NuGet.Config"), "Mono user");
+            }
             for a in p.ancestors() {
                 for n in ["NuGet.Config", "nuget.config", "NuGet.config"] {
                     if a.join(n).is_file() {
@@ -267,7 +305,24 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
                     }
                 }
             }
-            for dir in [e.join("opt/NuGet/Config"), h.join(".nuget/NuGet/config")] {
+            let extra = if c.windows {
+                vec![
+                    c.path_var(
+                        "ProgramFiles(x86)",
+                        PathBuf::from(r"C:\Program Files (x86)"),
+                    )
+                    .join("NuGet/Config"),
+                    x.join("NuGet/config"),
+                ]
+            } else {
+                vec![
+                    e.join("opt/NuGet/Config"),
+                    h.join(".nuget/NuGet/config"),
+                    h.join(".nuget/config"),
+                    x.join("NuGet/config"),
+                ]
+            };
+            for dir in extra {
                 for f in files(&dir, ".config") {
                     add(F::Nuget, f, "System");
                 }
@@ -289,7 +344,9 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
         Kind::Composer => {
             let home = c.path_var(
                 "COMPOSER_HOME",
-                if h.join(".composer").is_dir() {
+                if c.windows {
+                    x.join("Composer")
+                } else if h.join(".composer").is_dir() {
                     h.join(".composer")
                 } else {
                     x.join("composer")
@@ -340,6 +397,9 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
             }
         }
         Kind::Conda => {
+            if c.windows {
+                add(F::Conda, e.join("conda/.condarc"), "System");
+            }
             for f in [
                 h.join(".condarc"),
                 x.join("conda/condarc"),

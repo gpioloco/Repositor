@@ -25,3 +25,7 @@ unicode-width = "0.2"
 signal-hook = "0.3"
 yaml-edit = { version = "0.3", default-features = false }
 shell-words = "1"
+dunce = "1"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_System_Threading"] }

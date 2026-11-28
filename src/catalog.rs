@@ -1,6 +1,5 @@
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
 
@@ -175,22 +174,43 @@ pub struct Context {
     pub xdg: PathBuf,
     pub etc: PathBuf,
     pub demo: bool,
+    pub windows: bool,
 }
 
 impl Context {
     pub fn system() -> anyhow::Result<Self> {
-        let home =
-            PathBuf::from(env::var_os("HOME").ok_or_else(|| anyhow::anyhow!("HOME is unset"))?);
-        let xdg = env::var_os("XDG_CONFIG_HOME")
+        let windows = cfg!(windows);
+        let home = env::var_os(if windows { "USERPROFILE" } else { "HOME" })
             .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| home.join(".config"));
+            .ok_or_else(|| anyhow::anyhow!("User home directory is unavailable"))?;
+        let xdg = env::var_os(if windows {
+            "APPDATA"
+        } else {
+            "XDG_CONFIG_HOME"
+        })
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| {
+            home.join(if windows {
+                "AppData/Roaming"
+            } else {
+                ".config"
+            })
+        });
+        let etc = if windows {
+            env::var_os("ProgramData")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+        } else {
+            PathBuf::from("/etc")
+        };
         Ok(Self {
             home,
             cwd: env::current_dir()?,
             xdg,
-            etc: "/etc".into(),
+            etc,
             demo: false,
+            windows,
         })
     }
 
@@ -212,14 +232,30 @@ impl Context {
         if self.demo {
             return None;
         }
-        env::split_paths(&env::var_os("PATH")?)
-            .filter(|p| p.is_absolute())
-            .map(|p| p.join(name))
-            .find(|p| {
-                fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            })
+        let extensions = if self.windows {
+            vec![".exe", ".com", ".cmd", ".bat"]
+        } else {
+            vec![""]
+        };
+        for dir in env::split_paths(&env::var_os("PATH")?).filter(|p| p.is_absolute()) {
+            for extension in &extensions {
+                let path = dir.join(format!("{name}{extension}"));
+                if let Ok(meta) = fs::metadata(&path)
+                    && meta.is_file()
+                {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        if meta.permissions().mode() & 0o111 == 0 {
+                            continue;
+                        }
+                    }
+                    return Some(path);
+                }
+            }
+        }
+        None
     }
-
     pub fn short(&self, path: &Path) -> String {
         path.strip_prefix(&self.home)
             .map(|p| format!("~/{}", p.display()))

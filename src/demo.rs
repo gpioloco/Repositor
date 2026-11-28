@@ -11,6 +11,7 @@ pub fn create() -> Result<(tempfile::TempDir, Context)> {
         home: home.clone(),
         cwd: cwd.clone(),
         demo: true,
+        windows: false,
     };
     fs::create_dir_all(&cwd)?;
     for (path, body) in [

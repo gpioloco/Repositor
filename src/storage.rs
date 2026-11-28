@@ -1,20 +1,98 @@
 use crate::inventory::{read, revision};
 use anyhow::{Context as _, Result, anyhow, ensure};
 use serde::{Deserialize, Serialize};
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink};
 use std::{
     collections::BTreeMap,
     fs::{self, File},
     io::{ErrorKind, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
 };
 use tempfile::NamedTempFile;
 
+fn dir_lock(dir: &Path) -> Result<File> {
+    #[cfg(unix)]
+    let f = File::open(dir)?;
+    #[cfg(windows)]
+    let f = {
+        let path = std::env::temp_dir().join(format!(
+            "projectq-{:016x}.lock",
+            revision(&dunce::canonicalize(dir)?.to_string_lossy().to_lowercase())
+        ));
+        fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)?
+    };
+    f.lock()?;
+    Ok(f)
+}
+#[cfg(windows)]
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Locator {
+    projectq_settings_location: PathBuf,
+}
+
+fn settings_path(path: &Path) -> Result<PathBuf> {
+    #[cfg(unix)]
+    {
+        resolved(path)
+    }
+    #[cfg(windows)]
+    {
+        let mut cur = resolved(path)?;
+        let mut seen = std::collections::HashSet::new();
+        while let Some(data) = read(&cur)? {
+            let Ok(l) = toml::from_str::<Locator>(&data) else {
+                break;
+            };
+            ensure!(
+                seen.insert(cur) && seen.len() <= 32 && l.projectq_settings_location.is_absolute(),
+                "Invalid settings location chain"
+            );
+            cur = resolved(&l.projectq_settings_location)?;
+        }
+        Ok(cur)
+    }
+}
+fn write_alias(target: &Path, dest: &Path) -> Result<()> {
+    #[cfg(unix)]
+    symlink(target, dest)?;
+    #[cfg(windows)]
+    fs::write(
+        dest,
+        toml::to_string(&Locator {
+            projectq_settings_location: target.to_owned(),
+        })?,
+    )?;
+    Ok(())
+}
+fn alias_target(path: &Path) -> Result<Option<PathBuf>> {
+    #[cfg(unix)]
+    {
+        Ok(if fs::symlink_metadata(path)?.is_symlink() {
+            Some(fs::read_link(path)?)
+        } else {
+            None
+        })
+    }
+    #[cfg(windows)]
+    {
+        Ok(read(path)?
+            .and_then(|s| toml::from_str::<Locator>(&s).ok())
+            .map(|l| l.projectq_settings_location))
+    }
+}
+
 fn prepare(dir: &Path) -> Result<()> {
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?;
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.recursive(true).create(dir)?;
     Ok(())
 }
 
@@ -26,7 +104,7 @@ fn parent(p: &Path) -> Result<&Path> {
 
 fn resolved(p: &Path) -> Result<PathBuf> {
     match fs::symlink_metadata(p) {
-        Ok(_) => fs::canonicalize(p).context("Cannot resolve config file"),
+        Ok(_) => dunce::canonicalize(p).context("Cannot resolve config file"),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(p.to_path_buf()),
         Err(e) => Err(e.into()),
     }
@@ -39,15 +117,19 @@ fn temp(path: &Path, data: &str, private: bool) -> Result<NamedTempFile> {
             meta.is_file() && !meta.permissions().readonly(),
             "Config file is read-only"
         );
+        #[cfg(unix)]
         ensure!(
             meta.uid() == file.as_file().metadata()?.uid() && meta.nlink() == 1,
             "Cannot safely replace a file with different ownership or hard links"
         );
+        #[cfg(unix)]
         if !private {
             file.as_file()
                 .set_permissions(fs::Permissions::from_mode(meta.mode() & 0o777))?;
         }
     }
+    #[cfg(windows)]
+    crate::windows::permissions(file.path(), path, private)?;
     file.write_all(data.as_bytes())?;
     file.as_file().sync_all()?;
     Ok(file)
@@ -63,8 +145,11 @@ pub fn update(
     let path = resolved(path)?;
     let dir = parent(&path)?;
     prepare(dir)?;
-    let lock = File::open(dir)?;
-    lock.lock()?;
+    let lock = dir_lock(dir)?;
+    ensure!(
+        resolved(&path)? == path || !path.exists(),
+        "File moved. Refresh first"
+    );
     let old = read(&path)?;
     ensure!(
         old.as_deref().map(revision) == expected,
@@ -109,7 +194,7 @@ pub struct Store {
 
 impl Store {
     pub fn open(path: PathBuf) -> Result<Self> {
-        let path = resolved(&path)?;
+        let path = settings_path(&path)?;
         let data = read(&path)?;
         let settings = match &data {
             Some(text) => toml::from_str(text).map_err(|_| {
@@ -131,6 +216,7 @@ impl Store {
         let mut next = self.settings.clone();
         edit(&mut next);
         let data = toml::to_string_pretty(&next)?;
+        self.path = settings_path(&self.path)?;
         self.rev = Some(update(&self.path, self.rev, true, |_| Ok(data))?);
         self.settings = next;
         Ok(())
@@ -142,13 +228,13 @@ impl Store {
         if to == self.path {
             return Ok(());
         }
-        let old_path = resolved(&self.path)?;
+        let old_path = settings_path(&self.path)?;
         let old_dir = parent(&old_path)?;
         let new_dir = parent(to)?;
         prepare(old_dir)?;
         prepare(new_dir)?;
-        let old_dir = old_dir.canonicalize()?;
-        let new_dir = new_dir.canonicalize()?;
+        let old_dir = dunce::canonicalize(old_dir)?;
+        let new_dir = dunce::canonicalize(new_dir)?;
         let new_path = new_dir.join(to.file_name().unwrap());
         let old_path = old_dir.join(old_path.file_name().unwrap());
         if old_path == new_path {
@@ -160,22 +246,22 @@ impl Store {
         dirs.dedup();
         let mut locks = Vec::new();
         for dir in dirs {
-            let file = File::open(dir)?;
-            file.lock()?;
+            let file = dir_lock(dir)?;
             locks.push(file);
         }
         ensure!(
-            resolved(&old_path)? == old_path
+            settings_path(&old_path)? == old_path
                 && read(&old_path)?.as_deref().map(revision) == self.rev,
             "Settings changed. Reopen ProjectQ"
         );
         let alias = match fs::symlink_metadata(&new_path) {
-            Ok(meta) => {
+            Ok(_) => {
+                let alias = alias_target(&new_path)?;
                 ensure!(
-                    meta.is_symlink() && fs::canonicalize(&new_path)? == old_path,
+                    alias.is_some() && settings_path(&new_path)? == old_path,
                     "Destination already exists"
                 );
-                Some(fs::read_link(&new_path)?)
+                alias
             }
             Err(e) if e.kind() == ErrorKind::NotFound => None,
             Err(e) => return Err(e.into()),
@@ -183,7 +269,7 @@ impl Store {
         let data = toml::to_string_pretty(&self.settings)?;
         let link_dir = tempfile::tempdir_in(&old_dir)?;
         let link = link_dir.path().join("location");
-        symlink(&new_path, &link)?;
+        write_alias(&new_path, &link)?;
         let file = temp(&new_path, &data, true)?;
         if alias.is_some() {
             file.persist(&new_path)?;
@@ -194,7 +280,7 @@ impl Store {
             if let Some(original) = alias {
                 let back = tempfile::tempdir_in(&new_dir)?;
                 let rollback = back.path().join("alias");
-                symlink(original, &rollback)?;
+                write_alias(&original, &rollback)?;
                 fs::rename(rollback, &new_path)?;
             } else {
                 fs::remove_file(&new_path)?;
@@ -228,6 +314,7 @@ mod tests {
         let mut next = Store::open(old.clone())?;
         assert_eq!(next.path, new);
         assert_eq!(next.settings.variables["key"], "example");
+        #[cfg(unix)]
         assert_eq!(fs::metadata(&new)?.mode() & 0o777, 0o600);
         let busy = dir.path().join("busy");
         fs::write(&busy, "keep")?;

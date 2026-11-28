@@ -17,6 +17,7 @@ fn exercise(kind: Kind, format: Format, name: &str, initial: &str, toggle: bool)
         xdg: root.clone(),
         etc: root.clone(),
         demo: true,
+        windows: false,
     };
     let source = Source {
         path: root.join("config"),
