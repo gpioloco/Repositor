@@ -224,6 +224,35 @@ fn nuget_xml_preserves_extra_attributes_and_handles_empty_sections() -> Result<(
 }
 
 #[test]
+fn dnf_removes_only_selected_mirror_in_a_multi_url_section() -> Result<()> {
+    let (_d, c) = crate::demo::create()?;
+    let s = Source {
+        path: c.cwd.join("vendor.repo"),
+        format: Format::Dnf,
+        scope: "System",
+    };
+    let data = "[vendor]\nbaseurl=https://one.example/\n        https://two.example/\ngpgcheck=1\n[neighbor]\nbaseurl=https://other.example/\n";
+    fs::write(&s.path, data)?;
+    let entries = readers::parse(&c, Kind::Dnf, &s, data)?;
+    apply(
+        &c,
+        Kind::Dnf,
+        &s,
+        Some(revision(data)),
+        Some(&entries[1]),
+        &Change::Remove,
+    )?;
+    let updated = fs::read_to_string(&s.path)?;
+    assert!(!updated.contains("two.example"));
+    assert!(
+        updated.contains("https://one.example/")
+            && updated.contains("gpgcheck=1")
+            && updated.contains("[neighbor]")
+    );
+    Ok(())
+}
+
+#[test]
 fn nuget_inherited_flags_and_clear_follow_directory_order() -> Result<()> {
     let (_d, c) = crate::demo::create()?;
     let project = c.cwd.join("nuget.config");
