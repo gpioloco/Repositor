@@ -119,6 +119,7 @@ pub struct Checks {
 }
 type RowId = (Kind, String, String, String, u64);
 enum Finished {
+    Winget(u64, Result<Vec<Remote>>),
     Saved(Result<String>),
     Check {
         key: RowId,
@@ -148,6 +149,7 @@ pub struct App {
     pending: usize,
     saving: bool,
     needs_scan: bool,
+    winget_loading: bool,
 }
 
 fn moved(i: usize, by: isize, len: usize) -> usize {
@@ -156,9 +158,9 @@ fn moved(i: usize, by: isize, len: usize) -> usize {
 
 impl App {
     pub fn new(ctx: Context, store: Store) -> Self {
-        let records = inventory::scan(&ctx);
+        let records = inventory::scan_files(&ctx);
         let (tx, rx) = mpsc::channel();
-        Self {
+        let mut app = Self {
             ctx,
             store,
             records,
@@ -179,7 +181,10 @@ impl App {
             pending: 0,
             saving: false,
             needs_scan: false,
-        }
+            winget_loading: false,
+        };
+        app.load_winget();
+        app
     }
     pub fn inv(&self) -> Option<&Inventory> {
         self.records.get(self.manager)
@@ -208,6 +213,24 @@ impl App {
         while let Ok(f) = self.rx.try_recv() {
             dirty = true;
             let (key, method, generation, message) = match f {
+                Finished::Winget(generation, result) => {
+                    self.winget_loading = false;
+                    if generation != self.generation {
+                        self.load_winget();
+                        continue;
+                    }
+                    if let Some(i) = self
+                        .records
+                        .iter_mut()
+                        .find(|i| i.manager.kind == Kind::Winget)
+                    {
+                        match result {
+                            Ok(rows) => i.remotes = rows,
+                            Err(e) => i.notices.push(e.to_string()),
+                        }
+                    }
+                    continue;
+                }
                 Finished::Saved(result) => {
                     self.saving = false;
                     self.needs_scan = true;
@@ -245,10 +268,33 @@ impl App {
         }
         dirty
     }
+    fn load_winget(&mut self) {
+        if self.winget_loading
+            || !self
+                .records
+                .iter()
+                .any(|i| i.manager.kind == Kind::Winget && i.executable.is_some())
+        {
+            return;
+        }
+        self.winget_loading = true;
+        let tx = self.tx.clone();
+        let generation = self.generation;
+        let ctx = self.ctx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(Finished::Winget(
+                generation,
+                crate::windows_managers::winget_rows(&ctx),
+            ));
+        });
+    }
+    pub fn loading(&self) -> bool {
+        self.winget_loading && self.inv().is_some_and(|i| i.manager.kind == Kind::Winget)
+    }
     pub fn refresh(&mut self) {
         let k = self.inv().map(|i| i.manager.kind);
         let identity = self.row_id();
-        self.records = inventory::scan(&self.ctx);
+        self.records = inventory::scan_files(&self.ctx);
         self.manager = self
             .records
             .iter()
@@ -277,6 +323,10 @@ impl App {
             });
         self.checks.clear();
         self.generation += 1;
+        self.load_winget();
+        if self.page == Page::Remotes && self.inv().is_none() {
+            self.page = Page::Managers;
+        }
     }
     fn message(&mut self, m: &str) {
         self.status = m.into();

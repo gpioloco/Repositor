@@ -171,7 +171,7 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
                 cmd
             } else {
                 let mut cmd = c.native("dotnet")?;
-                cmd.current_dir(scratch.path())
+                cmd.current_dir(&c.cwd)
                     .args([
                         "package",
                         "search",
@@ -192,7 +192,9 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
                         read(&s.path)?.as_deref().map(revision) == Some(r.rev),
                         "Feed config changed. Refresh first"
                     );
-                    cmd.arg("--configfile").arg(&s.path);
+                    if s.scope == "Mono user" {
+                        cmd.arg("--configfile").arg(&s.path);
+                    }
                 }
                 cmd
             }
@@ -316,6 +318,8 @@ fn manual(a: &Agent, k: Kind, u: &Url, method: Method, secret: &str) -> Result<S
     } else {
         let auth = if pair.is_some() {
             format!("Basic {}", STANDARD.encode(secret))
+        } else if k == Kind::Cargo {
+            secret.into()
         } else {
             format!("Bearer {secret}")
         };

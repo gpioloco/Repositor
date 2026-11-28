@@ -164,6 +164,19 @@ fn evidence(s: &Source) -> bool {
 }
 
 pub fn scan(c: &Context) -> Vec<Inventory> {
+    let mut results = scan_files(c);
+    if let Some(i) = results
+        .iter_mut()
+        .find(|i| i.manager.kind == Kind::Winget && i.executable.is_some())
+    {
+        match crate::windows_managers::winget_rows(c) {
+            Ok(rows) => i.remotes = rows,
+            Err(e) => i.notices.push(e.to_string()),
+        }
+    }
+    results
+}
+pub fn scan_files(c: &Context) -> Vec<Inventory> {
     let mut inventories = Vec::new();
     for manager in MANAGERS {
         let files = sources::sources(c, manager.kind);
@@ -198,12 +211,6 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
             });
             if let Err(err) = result {
                 notices.push(format!("{} · {}", c.short(&s.path), err));
-            }
-        }
-        if manager.kind == Kind::Winget && executable.is_some() {
-            match crate::windows_managers::winget_rows(c) {
-                Ok(mut native) => remotes.append(&mut native),
-                Err(e) => notices.push(e.to_string()),
             }
         }
         if manager.kind == Kind::Nuget {

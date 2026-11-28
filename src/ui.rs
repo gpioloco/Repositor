@@ -374,7 +374,12 @@ fn inventory(f: &mut Frame, body: Rect, app: &App) {
             wrapped(
                 f,
                 rows,
-                "No repository definitions found".into(),
+                if app.loading() {
+                    "Reading WinGet sources…"
+                } else {
+                    "No repository definitions found"
+                }
+                .into(),
                 ink(MUTED),
             );
         }
