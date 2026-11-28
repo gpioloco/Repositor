@@ -2,6 +2,7 @@ mod app;
 mod catalog;
 mod check;
 mod demo;
+mod docker;
 mod edit;
 mod ini;
 mod inventory;

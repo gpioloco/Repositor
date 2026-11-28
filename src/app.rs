@@ -68,6 +68,7 @@ pub enum Purpose {
     Variable(Option<String>),
     Location,
     Auth(Method, Option<String>),
+    DockerLogin(Option<String>),
 }
 #[derive(Clone)]
 pub enum Pick {
@@ -78,6 +79,7 @@ pub enum Pick {
 #[derive(Clone)]
 pub enum Delete {
     Remote,
+    Docker(String),
     Variable(String),
 }
 pub enum Dialog {
@@ -112,11 +114,14 @@ pub struct Checks {
     pub auth: String,
 }
 type RowId = (Kind, String, String, String, u64);
-struct Finished {
-    key: RowId,
-    method: Method,
-    generation: u64,
-    message: String,
+enum Finished {
+    Docker(Result<String>),
+    Check {
+        key: RowId,
+        method: Method,
+        generation: u64,
+        message: String,
+    },
 }
 pub struct App {
     pub ctx: Context,
@@ -136,6 +141,8 @@ pub struct App {
     tx: Sender<Finished>,
     rx: Receiver<Finished>,
     pending: usize,
+    docker_busy: bool,
+    needs_scan: bool,
 }
 
 fn moved(i: usize, by: isize, len: usize) -> usize {
@@ -164,6 +171,8 @@ impl App {
             tx,
             rx,
             pending: 0,
+            docker_busy: false,
+            needs_scan: false,
         }
     }
     pub fn inv(&self) -> Option<&Inventory> {
@@ -192,21 +201,41 @@ impl App {
         let mut dirty = false;
         while let Ok(f) = self.rx.try_recv() {
             dirty = true;
+            let (key, method, generation, message) = match f {
+                Finished::Docker(result) => {
+                    self.docker_busy = false;
+                    self.needs_scan = true;
+                    self.error = result.is_err();
+                    self.status = result.unwrap_or_else(|e| e.to_string());
+                    continue;
+                }
+                Finished::Check {
+                    key,
+                    method,
+                    generation,
+                    message,
+                } => (key, method, generation, message),
+            };
             self.pending -= 1;
-            if f.generation != self.generation {
+            if generation != self.generation {
                 continue;
             }
-            let selected = self.row_id().as_ref() == Some(&f.key);
-            let v = self.checks.entry(f.key).or_default();
-            if f.method == Method::Reach {
-                v.reach = f.message.clone();
+            let selected = self.row_id().as_ref() == Some(&key);
+            let v = self.checks.entry(key).or_default();
+            if method == Method::Reach {
+                v.reach = message.clone();
             } else {
-                v.auth = f.message.clone();
+                v.auth = message.clone();
             }
             if selected {
-                self.status = f.message;
+                self.status = message;
                 self.error = false;
             }
+        }
+        if self.needs_scan && self.dialog.is_none() {
+            self.needs_scan = false;
+            self.refresh();
+            dirty = true;
         }
         dirty
     }
@@ -357,16 +386,30 @@ impl App {
                     !i.targets.is_empty(),
                     "No writable repository format for this manager"
                 );
-                if i.targets.len() == 1 {
+                if i.targets.len() == 1 && i.manager.kind != Kind::Docker {
                     self.add_form(0)?;
                 } else {
                     self.dialog = Some(Dialog::Pick {
                         title: "Add repository to".into(),
                         note: "Choose the configuration file to change".into(),
-                        options: i
-                            .targets
-                            .iter()
-                            .map(|s| format!("{} · {}", s.scope, self.ctx.short(&s.path)))
+                        options: (i.manager.kind == Kind::Docker)
+                            .then(|| "Registry login · Docker credential store".into())
+                            .into_iter()
+                            .chain(i.targets.iter().map(|s| {
+                                format!(
+                                    "{} · {}",
+                                    if s.format == Format::Mirrors {
+                                        if s.scope == "System" {
+                                            "Daemon mirrors"
+                                        } else {
+                                            "Rootless mirrors"
+                                        }
+                                    } else {
+                                        s.scope
+                                    },
+                                    self.ctx.short(&s.path)
+                                )
+                            }))
                             .collect(),
                         index: 0,
                         pick: Pick::Target,
@@ -375,6 +418,10 @@ impl App {
             }
             Key::Char('e') if self.page == Page::Remotes => {
                 let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
+                if self.login_row() {
+                    self.docker_form(Some(r.entry.url.clone()));
+                    return Ok(());
+                }
                 ensure!(r.entry.editable, "This entry is read-only");
                 self.form(
                     "Edit endpoint",
@@ -385,6 +432,14 @@ impl App {
             }
             Key::Char('d') if self.page == Page::Remotes => {
                 let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
+                if self.login_row() {
+                    self.dialog = Some(Dialog::Confirm {
+                        title: "Log out of this registry?".into(),
+                        note: format!("Docker will remove the saved login for {}", r.entry.url),
+                        action: Delete::Docker(r.entry.url.clone()),
+                    });
+                    return Ok(());
+                }
                 ensure!(r.entry.editable, "This entry is read-only");
                 self.dialog = Some(Dialog::Confirm {
                     title: "Remove repository?".into(),
@@ -519,7 +574,12 @@ impl App {
         });
     }
     fn add_form(&mut self, index: usize) -> Result<()> {
-        let s = self.inv().unwrap().targets[index].clone();
+        let docker = self.inv().unwrap().manager.kind == Kind::Docker;
+        if docker && index == 0 {
+            self.docker_form(None);
+            return Ok(());
+        }
+        let s = self.inv().unwrap().targets[index - usize::from(docker)].clone();
         let rev = inventory::read(&s.path)?
             .as_deref()
             .map(inventory::revision);
@@ -542,6 +602,45 @@ impl App {
             fields,
             Purpose::Add(s, rev),
         );
+        Ok(())
+    }
+    pub fn login_row(&self) -> bool {
+        self.row().is_some_and(|r| {
+            !r.entry.protected
+                && r.source
+                    .as_ref()
+                    .is_some_and(|s| s.format == Format::Docker)
+        })
+    }
+    fn docker_form(&mut self, host: Option<String>) {
+        let mut fields = Vec::new();
+        if host.is_none() {
+            fields.push(Field::new("Registry host", "", false));
+        }
+        fields.push(Field::new("Username", "", false));
+        fields.push(Field::new("Token or @stored-key", "", true));
+        self.form(
+            "Docker login",
+            host.as_deref()
+                .unwrap_or("Docker saves this login in its configured credential store"),
+            fields,
+            Purpose::DockerLogin(host.clone()),
+        );
+    }
+    fn docker_job(&mut self, registry: String, creds: Option<(String, String)>) -> Result<()> {
+        let host = crate::docker::host(&registry)?;
+        ensure!(
+            !self.docker_busy,
+            "A Docker login change is already running"
+        );
+        self.docker_busy = true;
+        let ctx = self.ctx.clone();
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let creds = creds.as_ref().map(|(u, p)| (u.as_str(), p.as_str()));
+            let _ = tx.send(Finished::Docker(crate::docker::login(&ctx, &host, creds)));
+        });
+        self.message("Updating Docker login…");
         Ok(())
     }
     fn change(&mut self, ch: &Change) -> Result<()> {
@@ -687,7 +786,7 @@ impl App {
         thread::spawn(move || {
             let message =
                 check::run(&ctx, k, &r, method, &secret).unwrap_or_else(|e| e.to_string());
-            let _ = tx.send(Finished {
+            let _ = tx.send(Finished::Check {
                 key,
                 method,
                 generation,
@@ -765,6 +864,25 @@ impl App {
                 self.store.relocate(&p)?;
                 self.message("Settings file moved");
             }
+            Purpose::DockerLogin(host) => {
+                let raw = host.as_ref().unwrap_or(&fields[0].value).clone();
+                let user = &fields[fields.len() - 2].value;
+                let input = &fields.last().unwrap().value;
+                let token = if let Some(k) = input.strip_prefix('@') {
+                    self.store
+                        .settings
+                        .variables
+                        .get(k)
+                        .ok_or_else(|| anyhow!("No stored key has this name"))?
+                } else {
+                    input
+                };
+                ensure!(
+                    !user.is_empty() && !token.is_empty(),
+                    "Enter a username and token"
+                );
+                self.docker_job(raw, Some((user.clone(), token.clone())))?;
+            }
             Purpose::Auth(method, key) => {
                 let secret = key
                     .as_ref()
@@ -800,6 +918,7 @@ impl App {
                 Dialog::Confirm { action, .. } => match key.code {
                     Key::Char('y') => {
                         match action {
+                            Delete::Docker(host) => self.docker_job(host.clone(), None)?,
                             Delete::Remote => self.change(&Change::Remove)?,
                             Delete::Variable(k) => {
                                 self.store.save(|s| {

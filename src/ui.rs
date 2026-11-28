@@ -133,7 +133,7 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str)> {
                 if app.inv().is_some_and(|i| !i.targets.is_empty()) {
                     k.push(("a", "add"));
                 }
-                if app.row().is_some_and(|r| r.entry.editable) {
+                if app.login_row() || app.row().is_some_and(|r| r.entry.editable) {
                     k.extend([("e", "edit"), ("d", "remove")]);
                 }
                 if app.row().is_some_and(|r| r.entry.toggle) {
