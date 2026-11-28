@@ -247,9 +247,13 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
             .map_err(|_| anyhow!("Unexpected SDK response. Check the .NET SDK version"))?;
         ensure!(
             data["problems"].as_array().is_some_and(|v| v.is_empty())
-                && data["searchResult"]
-                    .as_array()
-                    .is_some_and(|v| v.len() == 1 && v[0]["packages"].is_array()),
+                && data["searchResult"].as_array().is_some_and(|v| {
+                    v.len() == 1
+                        && v[0]["packages"].is_array()
+                        && v[0]
+                            .get("problems")
+                            .is_none_or(|p| p.as_array().is_some_and(Vec::is_empty))
+                }),
             "NuGet could not read the selected feed"
         );
         return Ok("Verified · NuGet could read the protected feed".into());

@@ -26,3 +26,9 @@ uv run --with pillow --with pyte python scripts/native_smoke.py
 ```
 
 Initial native interoperability checks used Conan 2.34.0 and .NET SDK 8.0.428 on Linux. No production account is required for these tests.
+
+The NuGet credential smoke test runs a private HTTPS feed on loopback with a temporary CA. It challenges anonymous requests, rejects a retired credential, accepts its replacement and records the SDK's authenticated search. The test drives both re-login and verification through the terminal UI, with the feed in a project config and the credential in the user config.
+
+```sh
+uv run --with pillow --with pyte python scripts/nuget_auth_smoke.py
+```
