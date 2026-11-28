@@ -1,4 +1,5 @@
 mod catalog;
+mod edit;
 mod ini;
 mod inventory;
 mod readers;
@@ -16,3 +17,5 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
+#[cfg(test)]
+mod edit_tests;
