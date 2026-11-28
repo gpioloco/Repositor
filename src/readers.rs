@@ -297,7 +297,6 @@ fn ini_rows(f: F, data: &str, out: &mut Vec<Entry>) {
                     out.push(r);
                 }
             }
-            F::Brew if n == "remote \"origin\"" && k == "url" => row(out, "Tap origin", v, false),
             F::Flatpak if n.starts_with("remote \"") && k == "url" => {
                 let name = n.trim_start_matches("remote \"").trim_end_matches('"');
                 let mut r = Entry::new(name, v);
@@ -418,15 +417,16 @@ pub fn parse(c: &Context, kind: Kind, s: &Source, data: &str) -> Result<Vec<Entr
     let mut out = Vec::new();
     match s.format {
         F::Chocolatey => out = crate::windows_managers::chocolatey(data)?,
-        F::Scoop => {
+        F::Scoop | F::Brew => {
+            let tap = crate::native_sources::tap_name(s);
+            let name = if s.format == F::Brew {
+                tap.as_deref().unwrap_or("Tap")
+            } else {
+                crate::windows_managers::bucket_name(s).unwrap_or("Bucket")
+            };
             for field in ini::items(data, false) {
                 if field.section == "remote \"origin\"" && field.key == "url" {
-                    row(
-                        &mut out,
-                        crate::windows_managers::bucket_name(s).unwrap_or("Bucket"),
-                        &field.value,
-                        false,
-                    );
+                    row(&mut out, name, &field.value, false);
                 }
             }
         }

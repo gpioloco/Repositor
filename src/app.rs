@@ -443,12 +443,18 @@ impl App {
             }
             Key::Char('a') if self.page == Page::Remotes => {
                 let i = self.inv().unwrap();
-                if matches!(i.manager.kind, Kind::Winget | Kind::Scoop) {
+                if crate::native_sources::supports_add(i.manager.kind) {
                     let kind = i.manager.kind;
                     let mut fields = vec![
                         Field::new("Name", "", false),
                         Field::new("Repository URL", "", false),
                     ];
+                    if kind == Kind::Brew {
+                        fields[0] = Field::new("Owner/repository", "", false);
+                    }
+                    if kind == Kind::Flatpak {
+                        fields.push(Field::new("Installation", "user", false));
+                    }
                     if kind == Kind::Winget {
                         fields.push(Field::new("Source type (optional)", "", false));
                     }
@@ -501,7 +507,7 @@ impl App {
                     return Ok(());
                 }
                 ensure!(
-                    r.entry.editable || crate::windows_managers::is_bucket(r),
+                    r.entry.editable || crate::native_sources::can_edit(r),
                     "This entry is read-only"
                 );
                 let mut note = self.origin();
@@ -527,7 +533,7 @@ impl App {
                     });
                     return Ok(());
                 }
-                if crate::windows_managers::is_bucket(r) || r.scope == "WinGet" {
+                if crate::native_sources::can_edit(r) || r.scope == "WinGet" {
                     self.dialog = Some(Dialog::Confirm {
                         title: "Remove native source?".into(),
                         note: format!("{} · {}", r.entry.name, r.entry.url),
@@ -834,7 +840,7 @@ impl App {
         let ctx = self.ctx.clone();
         let tx = self.tx.clone();
         thread::spawn(move || {
-            let _ = tx.send(Finished::Saved(crate::windows_managers::native(
+            let _ = tx.send(Finished::Saved(crate::native_sources::change(
                 &ctx,
                 k,
                 r.as_ref(),
@@ -860,8 +866,13 @@ impl App {
     }
     fn change(&mut self, ch: &Change) -> Result<()> {
         let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
-        if crate::windows_managers::is_bucket(r) {
-            return self.native_change(Kind::Scoop, Some(r.clone()), ch.clone(), String::new());
+        if crate::native_sources::can_edit(r) {
+            return self.native_change(
+                self.inv().unwrap().manager.kind,
+                Some(r.clone()),
+                ch.clone(),
+                String::new(),
+            );
         }
         let s = r
             .source

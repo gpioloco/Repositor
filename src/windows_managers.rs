@@ -1,48 +1,18 @@
+use crate::native_sources::invoke;
 use crate::{
     catalog::{Context, Kind},
     edit::{Change, esc, simple_name},
     inventory::{Entry, Remote, public_url, read, revision},
-    sources::{Format, Source},
+    sources::Source,
     storage,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::{Value as V, json};
-use std::{
-    io::{Read, Seek},
-    process::{Command, Stdio},
-    time::Duration,
-};
-use wait_timeout::ChildExt;
 
-fn invoke(mut cmd: Command) -> Result<Vec<u8>> {
-    let mut output = tempfile::tempfile()?;
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(output.try_clone()?)
-        .stderr(Stdio::null())
-        .spawn()?;
-    let Some(status) = child.wait_timeout(Duration::from_secs(12))? else {
-        let _ = child.kill();
-        let _ = child.wait();
-        bail!("Package manager timed out");
-    };
-    ensure!(
-        status.success(),
-        "Package manager returned {status}. Check the native command and permissions"
-    );
-    output.rewind()?;
-    let mut bytes = Vec::new();
-    output.take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
-    ensure!(
-        bytes.len() <= 1024 * 1024,
-        "Unexpectedly large client response"
-    );
-    Ok(bytes)
-}
 pub fn winget_rows(c: &Context) -> Result<Vec<Remote>> {
     let mut cmd = c.native("winget")?;
     cmd.args(["source", "export", "--disable-interactivity"]);
-    let bytes = invoke(cmd)?;
+    let bytes = invoke(cmd, 12)?;
     let text = std::str::from_utf8(&bytes)?
         .trim_start_matches('\u{feff}')
         .trim();
@@ -155,7 +125,7 @@ pub fn native(
             let mut git = c.native("git")?;
             git.current_dir(repo)
                 .args(["remote", "set-url", "origin", url]);
-            invoke(git)?;
+            invoke(git, 12)?;
             return Ok("Scoop bucket origin updated".into());
         }
         let script = c
@@ -181,7 +151,7 @@ pub fn native(
         cmd
     };
     cmd.current_dir(&c.home);
-    invoke(cmd)?;
+    invoke(cmd, 12)?;
     Ok("Source list updated".into())
 }
 
@@ -416,7 +386,4 @@ pub fn add_vcpkg(
 }
 pub fn bucket_name(s: &Source) -> Option<&str> {
     s.path.ancestors().nth(2)?.file_name()?.to_str()
-}
-pub fn is_bucket(r: &Remote) -> bool {
-    r.source.as_ref().is_some_and(|s| s.format == Format::Scoop)
 }

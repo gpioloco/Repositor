@@ -9,6 +9,7 @@ mod ini;
 mod inventory;
 mod login;
 mod maven;
+mod native_sources;
 mod nuget;
 mod readers;
 mod sources;
