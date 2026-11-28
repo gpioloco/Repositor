@@ -27,7 +27,7 @@ uv run --with pillow --with pyte python scripts/native_smoke.py
 
 Initial native interoperability checks used Conan 2.34.0 and .NET SDK 8.0.428 on Linux. No production account is required for these tests.
 
-The credential smoke test runs private HTTPS registries on loopback with a temporary CA. It drives NuGet re-login and verification through the TUI with the feed in a project config and the credential in a user config. It checks rejection with a retired token and captures a successful SDK search after replacement. The same script drives the real Docker CLI through re-login, verification and logout. A disposable Docker Engine API fixture forwards authentication to the local registry. The script requires OpenSSL, the .NET SDK, Docker CLI and Python 3.10+ on Linux.
+The credential smoke test runs private HTTPS registries on loopback with a temporary CA. It drives NuGet re-login and verification through the TUI with the feed in a project config and the credential in a user config. It checks rejection with a retired token and captures a successful SDK search after replacement. It drives the real Docker CLI through re-login, verification and logout. A disposable Docker Engine API fixture forwards authentication to the local registry. It also checks that Conan rejects a retired login, accepts its replacement and verifies the resulting Conan 2 session. The script requires OpenSSL, the .NET SDK, Docker CLI, Conan 2 and Python 3.10+ on Linux.
 
 ```sh
 uv run --with pillow --with pyte python scripts/registry_auth_smoke.py

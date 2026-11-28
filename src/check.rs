@@ -77,10 +77,10 @@ pub fn destination(kind: Kind, r: &Remote, method: Method) -> Result<Url> {
         Kind::Docker => u.set_path("/v2/"),
         Kind::Conan if method != Method::Native => append(
             &mut u,
-            if method == Method::Reach {
-                "v1/ping"
-            } else {
-                "v1/users/check_credentials"
+            match method {
+                Method::Reach => "v1/ping",
+                Method::Basic => "v2/users/authenticate",
+                _ => "v2/users/check_credentials",
             },
         ),
         Kind::Cargo if r.entry.url.starts_with("sparse+") => append(&mut u, "config.json"),

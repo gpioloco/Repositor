@@ -1,4 +1,4 @@
-"""Exercise same-URL re-login against private NuGet V3 and Docker V2 fixtures."""
+"""Exercise same-URL re-login against private NuGet, Docker and Conan fixtures."""
 import base64
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +39,23 @@ def private_feed(directory):
             pass
 
         def do_GET(self):
+            if self.path.startswith("/conan/"):
+                auth = self.headers.get("Authorization")
+                ping = self.path == "/conan/v1/ping"
+                login = self.path == "/conan/v2/users/authenticate" and auth == accepted
+                check = (self.path == "/conan/v2/users/check_credentials" and
+                         auth == "Bearer fixture-conan-session")
+                if not (ping or login or check):
+                    self.send_error(401)
+                    return
+                queries.append(self.path)
+                payload = b"fixture-conan-session" if login else b"OK"
+                self.send_response(200)
+                self.send_header("X-Conan-Server-Capabilities", "revisions")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
             if self.headers.get("Authorization") != accepted:
                 self.send_response(401)
                 self.send_header("WWW-Authenticate", 'Basic realm="fixture"')
@@ -213,6 +230,44 @@ def docker():
     print("Docker replaced, verified and removed a saved login with the native client")
 
 
+def conan():
+    with tempfile.TemporaryDirectory() as tmp, private_feed(Path(tmp)) as (url, cert, queries):
+        home = Path(tmp) / "home"
+        config = home / ".conan2/remotes.json"
+        config.parent.mkdir(parents=True)
+        endpoint = url.removesuffix("/v3/index.json") + "/conan"
+        config.write_text(json.dumps({"remotes": [
+            {"name": "lab", "url": endpoint, "verify_ssl": True}]}))
+        bins = Path(tmp) / "bin"
+        bins.mkdir()
+        client = shutil.which("conan")
+        if not client:
+            raise SystemExit("Conan 2 is required")
+        (bins / "conan").symlink_to(client)
+        env = dict(HOME=str(home), PATH=str(bins), CONAN_HOME=str(config.parent),
+                   XDG_CONFIG_HOME=str(home / ".config"), SSL_CERT_FILE=str(cert),
+                   REQUESTS_CA_BUNDLE=str(cert))
+        names = [line.split("  (")[0] for line in subprocess.check_output(
+            [ROOT / "target/debug/projectq", "--list"], env=env, cwd=home, text=True,
+        ).splitlines() if line and not line.startswith(" ")]
+        t = Terminal(112, 29, args=(), env=env, cwd=home)
+        try:
+            t.expect("Package managers")
+            t.keys("j" * names.index("Conan") + "l", "lab")
+            t.keys("c", "Reachable · HTTP 200")
+            t.keys("L", "Re-login")
+            t.keys("fixture-user\texpired\r", "Client rejected")
+            t.keys("L", "Re-login")
+            t.keys("fixture-user\treplacement\r", "Conan confirmed re-login")
+            t.keys("v\r\r", "Verified · Conan session")
+            assert "/conan/v2/users/check_credentials" in queries
+            assert "/conan/v2/users/authenticate" in queries
+        finally:
+            t.close()
+    print("Conan rejected a retired login, created a session and verified it with the native client")
+
+
 if __name__ == "__main__":
     nuget()
     docker()
+    conan()
