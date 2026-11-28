@@ -24,6 +24,8 @@ enum Backend {
     InlinePip,
     Twine,
     Poetry,
+    Helm,
+    Composer,
 }
 #[derive(Clone)]
 pub struct Login {
@@ -49,6 +51,8 @@ pub fn supported(k: Kind) -> bool {
             | Kind::Uv
             | Kind::Poetry
             | Kind::Twine
+            | Kind::Helm
+            | Kind::Composer
     )
 }
 impl Login {
@@ -80,6 +84,34 @@ impl Login {
         };
         let mut name = r.entry.name.clone();
         let (backend, file, scope) = match k {
+            Kind::Helm => {
+                let s = r
+                    .source
+                    .as_ref()
+                    .filter(|s| s.format == Format::Helm)
+                    .ok_or_else(|| anyhow!("Select a configured Helm chart repository"))?;
+                (
+                    Backend::Helm,
+                    Some(s.path.clone()),
+                    "Helm chart repository · private plaintext file",
+                )
+            }
+            Kind::Composer => {
+                let global = user(Format::Composer)
+                    .ok_or_else(|| anyhow!("Missing Composer home"))?
+                    .with_file_name("auth.json");
+                let local = r
+                    .source
+                    .as_ref()
+                    .filter(|s| s.scope == "Project")
+                    .map(|s| s.path.with_file_name("auth.json"))
+                    .filter(|p| p.is_file());
+                (
+                    Backend::Composer,
+                    Some(local.unwrap_or(global)),
+                    "Composer auth.json · applies to this registry host",
+                )
+            }
             Kind::Docker => (Backend::Docker, None, "Docker credential store"),
             Kind::Conan => {
                 ensure!(simple_name(&name), "Select a named Conan remote");
@@ -210,7 +242,9 @@ impl Login {
     pub fn username(&self) -> Option<(&'static str, &'static str)> {
         match self.backend {
             Backend::Cargo => None,
-            Backend::Npm | Backend::Yarn => Some(("Username (blank for bearer token)", "")),
+            Backend::Npm | Backend::Yarn | Backend::Composer => {
+                Some(("Username (blank for bearer token)", ""))
+            }
             Backend::Netrc
             | Backend::InlinePip
             | Backend::Twine
@@ -230,7 +264,10 @@ impl Login {
         );
         ensure!(
             !user.is_empty()
-                || matches!(self.backend, Backend::Cargo | Backend::Npm | Backend::Yarn),
+                || matches!(
+                    self.backend,
+                    Backend::Cargo | Backend::Npm | Backend::Yarn | Backend::Composer
+                ),
             "Enter a username"
         );
         if let Some(s) = &self.remote.source {
@@ -242,6 +279,8 @@ impl Login {
         let u = public_url(&self.remote.entry.url)?;
         if let Some(path) = self.file.as_ref() {
             storage::update(path, self.rev, true, |data| match self.backend {
+                Backend::Helm => helm(data, &self.name, user, token),
+                Backend::Composer => composer(data, &u, user, token),
                 Backend::Npm => npm(data, &u, user, token),
                 Backend::Yarn => yarn(data, &u, user, token),
                 Backend::Nuget => crate::nuget::credential(
@@ -404,6 +443,74 @@ impl Login {
         }
         .into())
     }
+}
+
+fn composer(data: &str, u: &url::Url, user: &str, token: &str) -> Result<String> {
+    use serde_json::{Value, json};
+    let mut root: Value = if data.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(data).map_err(|_| anyhow!("Invalid Composer auth.json"))?
+    };
+    let host = &u[url::Position::BeforeHost..url::Position::AfterPort];
+    let settings = root
+        .as_object_mut()
+        .ok_or_else(|| anyhow!("Expected a Composer auth object"))?;
+    ensure!(
+        !settings.iter().any(
+            |(key, item)| !matches!(key.as_str(), "http-basic" | "bearer")
+                && item.get(host).is_some()
+        ),
+        "This host uses a provider-specific Composer login"
+    );
+    let (key, other, value) = if user.is_empty() {
+        ("bearer", "http-basic", json!(token))
+    } else {
+        (
+            "http-basic",
+            "bearer",
+            json!({"username": user, "password": token}),
+        )
+    };
+    if let Some(o) = settings.get_mut(other).and_then(Value::as_object_mut) {
+        o.remove(host);
+    }
+    settings
+        .entry(key)
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .ok_or_else(|| anyhow!("Expected a Composer authentication mapping"))?
+        .insert(host.into(), value);
+    Ok(format!("{}\n", serde_json::to_string_pretty(&root)?))
+}
+
+fn helm(data: &str, name: &str, user: &str, token: &str) -> Result<String> {
+    let doc: yaml_edit::Document = data.parse().map_err(|_| anyhow!("Invalid Helm YAML"))?;
+    let repos = doc
+        .as_mapping()
+        .and_then(|m| m.get("repositories"))
+        .and_then(|s| s.as_sequence().cloned())
+        .ok_or_else(|| anyhow!("Missing Helm repositories"))?;
+    let matches: Vec<_> = (0..repos.len())
+        .filter_map(|i| {
+            let m = repos.get(i)?.as_mapping()?.clone();
+            (m.get("name")?.as_scalar()?.as_string() == name).then_some(m)
+        })
+        .collect();
+    ensure!(matches.len() == 1, "Select a unique Helm repository name");
+    let row = &matches[0];
+    row.set("username", user);
+    row.set("password", token);
+    let result = doc.to_string();
+    let saved: serde_json::Value = serde_yaml_ng::from_str(&result)
+        .map_err(|_| anyhow!("Cannot preserve Helm configuration"))?;
+    ensure!(
+        saved["repositories"].as_array().is_some_and(|rs| rs
+            .iter()
+            .any(|r| r["name"] == name && r["username"] == user && r["password"] == token)),
+        "Cannot represent this login in the Helm configuration"
+    );
+    Ok(result)
 }
 
 fn npm(data: &str, u: &url::Url, user: &str, token: &str) -> Result<String> {
@@ -650,6 +757,20 @@ mod tests {
     }
     #[test]
     fn preserve_other_hosts_and_credential_metadata() -> Result<()> {
+        let u = url::Url::parse("https://team.example:8443/composer/")?;
+        let old = r#"{"http-basic":{"other.example":{"username":"peer","password":"fixture"}}}"#;
+        let basic = composer(old, &u, "reader", "retired")?;
+        let bearer = composer(&basic, &u, "", "replacement")?;
+        let c: serde_json::Value = serde_json::from_str(&bearer)?;
+        assert_eq!(c["bearer"]["team.example:8443"], "replacement");
+        assert!(c["http-basic"].get("team.example:8443").is_none());
+        assert_eq!(c["http-basic"]["other.example"]["username"], "peer");
+        let chart = "repositories:\n  - name: team\n    url: https://helm.example/\n    caFile: ca.pem\n    username: old\n    password: retired\n  - name: peer\n    url: https://other.example/\n";
+        let updated = helm(chart, "team", "reader", "replacement")?;
+        let h: serde_json::Value = serde_yaml_ng::from_str(&updated)?;
+        assert_eq!(h["repositories"][0]["caFile"], "ca.pem");
+        assert_eq!(h["repositories"][0]["password"], "replacement");
+        assert!(h["repositories"][1].get("password").is_none());
         let data = "machine old.example login old password unchanged\nmachine one.example login a password b\n";
         let out = netrc(data, "one.example", "updated", "fixture")?;
         assert!(out.contains("old password unchanged"));

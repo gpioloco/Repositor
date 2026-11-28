@@ -49,8 +49,9 @@ NuGet associates credentials and package mappings with a feed name. Editing a fe
 | Yarn | Modern YAML registry settings, classic npmrc | No | Registry-scoped Yarn or npmrc credential |
 | pip | Primary and extra indexes, including individual URLs in multiline options | No | Host-scoped netrc or an existing inline user-file login |
 | uv, Poetry, Twine | Named indexes, Poetry project/publish repositories, Twine sections | No | uv auth login, Poetry auth.toml, Twine .pypirc |
-| Helm, Conda, RubyGems, Go | Named Helm repositories, Conda channels, gem sources and GOPROXY entries | No | Use the client-specific credential provider |
-| Composer | Named Composer-type entries in repository objects. Use the native editor for arrays and VCS/path types | No | Use Composer authentication |
+| Helm | Named chart repositories | No | Username and token in the selected chart repository's native YAML entry |
+| Conda, RubyGems, Go | Conda channels, gem sources and GOPROXY entries | No | Use the client-specific credential provider |
+| Composer | Named Composer-type entries in repository objects. Use the native editor for arrays and VCS/path types | No | Host-scoped Basic or Bearer in auth.json |
 | WinGet | Native add/remove. Use a replacement source for a new address | Explicit-only search is a separate WinGet setting | Source/provider specific |
 | Chocolatey | Named XML sources without bound credentials | Yes | Use Chocolatey for credential-bound sources |
 | Scoop, vcpkg | Scoop buckets and Git origins, vcpkg Git registry definitions and editable artifact URLs | No | Git credential provider |
@@ -60,6 +61,8 @@ NuGet associates credentials and package mappings with a feed name. Editing a fe
 **E** opens the actual file when a definition needs signing keys, package mappings, executable build logic or another feature outside the built-in forms. **w** shows commands and configuration locations from inside the application. Platform file permissions apply to each operation.
 
 ## Authentication details
+
+- **Helm and Composer** can rotate a username and token in place. Helm retains the repository's TLS and pass-credentials settings. Composer uses an existing project auth.json for a project source, otherwise its user auth.json. The form displays the exact destination. Environment variables, inline configuration and provider-specific OAuth can affect which credential the client uses. [Helm repo add](https://helm.sh/docs/helm/helm_repo_add/) · [Composer authentication](https://getcomposer.org/doc/articles/authentication-for-private-packages.md)
 
 - **Conan** uses an exact remote name, noninteractive mode, forced identity and strict failure handling for the native check. Conan may refresh its session. Re-login supplies the operator's replacement through the child environment. An authentication plugin or credentials.json can take precedence. [Conan remote auth](https://docs.conan.io/2/reference/commands/remote.html)
 - **NuGet** first checks whether the feed endpoint challenges anonymous reads. The .NET 8.0.2xx SDK or newer can search the protected feed with its configured credentials and providers. Public search and package publishing may have different permissions. A valid read cannot prove that a push API key will work. [Authenticated feeds](https://learn.microsoft.com/en-us/nuget/consume-packages/consuming-packages-authenticated-feeds) · [Package search](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-package-search)
