@@ -45,6 +45,7 @@ pub struct Entry {
     pub url: String,
     pub enabled: bool,
     pub protected: bool,
+    pub embedded: bool,
     pub editable: bool,
     pub toggle: bool,
     pub key: String,
@@ -54,6 +55,12 @@ impl Entry {
     pub fn new(name: &str, raw: &str) -> Self {
         let plain = raw.trim().trim_matches(['"', '\'']);
         let sparse = plain.strip_prefix("sparse+");
+        let embedded = Url::parse(sparse.unwrap_or(plain)).is_ok_and(|u| {
+            (!u.username().is_empty() || u.password().is_some())
+                && u.query().is_none()
+                && u.fragment().is_none()
+                && !u.path().contains("/t/")
+        });
         let (url, protected) = if let Ok(mut u) = Url::parse(sparse.unwrap_or(plain)) {
             let sensitive = !u.username().is_empty()
                 || u.password().is_some()
@@ -85,6 +92,7 @@ impl Entry {
             url,
             enabled: true,
             protected,
+            embedded,
             editable: false,
             toggle: false,
             key: name.to_owned(),

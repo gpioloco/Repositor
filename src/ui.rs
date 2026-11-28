@@ -130,6 +130,12 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str)> {
                     ("?", "keys"),
                     ("h", "back"),
                 ];
+                if app
+                    .inv()
+                    .is_some_and(|i| crate::login::supported(i.manager.kind))
+                {
+                    k.insert(2, ("L", "re-login"));
+                }
                 if app.inv().is_some_and(|i| !i.targets.is_empty()) {
                     k.push(("a", "add"));
                 }

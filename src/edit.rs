@@ -332,7 +332,7 @@ fn json_change(f: F, data: &str, name: &str, url: &str, ch: &Change) -> Result<S
     Ok(format!("{}\n", serde_json::to_string_pretty(&d)?))
 }
 
-fn set_ini(
+pub fn set_ini(
     data: &str,
     section: &str,
     key: &str,
@@ -521,7 +521,7 @@ fn deb_toggle(data: &str, key: &str, enabled: bool) -> Result<String> {
     Ok(parts.join("\n\n").replace('\n', nl))
 }
 
-fn esc(s: &str) -> String {
+pub fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('<', "&lt;")

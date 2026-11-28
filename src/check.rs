@@ -8,7 +8,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::Value;
 use std::{
     io::{Read, Seek},
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 use ureq::{
@@ -132,10 +132,7 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
                 read(&s.path)?.as_deref().map(revision) == Some(r.rev),
                 "Remote config changed. Refresh first"
             );
-            let exe = c
-                .program("conan")
-                .ok_or_else(|| anyhow!("Conan 2 is required"))?;
-            let mut cmd = Command::new(exe);
+            let mut cmd = c.native("conan")?;
             cmd.current_dir(scratch.path()).args([
                 "remote",
                 "auth",
@@ -162,10 +159,7 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
                 _ => return Ok(format!("Inconclusive · anonymous HTTP {status}")),
             }
             if k == Kind::Docker {
-                let bin = c
-                    .program("docker")
-                    .ok_or_else(|| anyhow!("Docker CLI is required"))?;
-                let mut cmd = Command::new(bin);
+                let mut cmd = c.native("docker")?;
                 // A pipe (not /dev/null, which some clients classify as a terminal)
                 // makes the CLI's interactive and device-code fallbacks unavailable.
                 let host = if u.origin().ascii_serialization() == "https://registry-1.docker.io" {
@@ -176,10 +170,7 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
                 cmd.current_dir(scratch.path()).args(["login", host]);
                 cmd
             } else {
-                let bin = c
-                    .program("dotnet")
-                    .ok_or_else(|| anyhow!("The .NET 8.0.2xx SDK or later is required"))?;
-                let mut cmd = Command::new(bin);
+                let mut cmd = c.native("dotnet")?;
                 cmd.current_dir(scratch.path())
                     .args([
                         "package",
@@ -207,10 +198,7 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
             }
         }
         Kind::Npm | Kind::Pnpm | Kind::Bun => {
-            let exe = c.program("npm").ok_or_else(|| {
-                anyhow!("Use a saved or typed token, or install npm for native checks")
-            })?;
-            let mut cmd = Command::new(exe);
+            let mut cmd = c.native("npm")?;
             cmd.current_dir(&c.cwd)
                 .args([
                     "profile",

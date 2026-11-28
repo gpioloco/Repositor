@@ -69,6 +69,7 @@ pub enum Purpose {
     Location,
     Auth(Method, Option<String>),
     DockerLogin(Option<String>),
+    ReLogin(Box<crate::login::Login>),
 }
 #[derive(Clone)]
 pub enum Pick {
@@ -116,7 +117,7 @@ pub struct Checks {
 }
 type RowId = (Kind, String, String, String, u64);
 enum Finished {
-    Docker(Result<String>),
+    Saved(Result<String>),
     Check {
         key: RowId,
         method: Method,
@@ -143,7 +144,7 @@ pub struct App {
     tx: Sender<Finished>,
     rx: Receiver<Finished>,
     pending: usize,
-    docker_busy: bool,
+    saving: bool,
     needs_scan: bool,
 }
 
@@ -174,7 +175,7 @@ impl App {
             tx,
             rx,
             pending: 0,
-            docker_busy: false,
+            saving: false,
             needs_scan: false,
         }
     }
@@ -205,8 +206,8 @@ impl App {
         while let Ok(f) = self.rx.try_recv() {
             dirty = true;
             let (key, method, generation, message) = match f {
-                Finished::Docker(result) => {
-                    self.docker_busy = false;
+                Finished::Saved(result) => {
+                    self.saving = false;
                     self.needs_scan = true;
                     self.error = result.is_err();
                     self.status = result.unwrap_or_else(|e| e.to_string());
@@ -455,6 +456,26 @@ impl App {
                 self.start_check(Method::Reach, String::new())?
             }
             Key::Char('v') if self.page == Page::Remotes => self.method()?,
+            Key::Char('L') if self.page == Page::Remotes => {
+                let i = self.inv().unwrap();
+                let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
+                if i.manager.kind == Kind::Nuget {
+                    ensure!(
+                        !i.remotes.iter().any(|v| v.entry.enabled
+                            && v.entry.name.eq_ignore_ascii_case(&r.entry.name)
+                            && v.entry.url != r.entry.url),
+                        "NuGet uses this name for multiple endpoints. Give the feeds unique names first"
+                    );
+                }
+                let plan = crate::login::Login::plan(&self.ctx, i.manager.kind, r)?;
+                let mut fields = vec![];
+                if let Some((label, initial)) = plan.username() {
+                    fields.push(Field::new(label, initial, false));
+                }
+                fields.push(Field::new("New token or @stored-key", "", true));
+                let note = plan.note.clone();
+                self.form("Re-login", &note, fields, Purpose::ReLogin(Box::new(plan)));
+            }
             Key::Char('E') if self.page != Page::Settings => {
                 if self.page == Page::Remotes
                     && let Some(s) = self.row().and_then(|r| r.source.as_ref())
@@ -679,16 +700,13 @@ impl App {
     }
     fn docker_job(&mut self, registry: String, creds: Option<(String, String)>) -> Result<()> {
         let host = crate::docker::host(&registry)?;
-        ensure!(
-            !self.docker_busy,
-            "A Docker login change is already running"
-        );
-        self.docker_busy = true;
+        ensure!(!self.saving, "A Docker login change is already running");
+        self.saving = true;
         let ctx = self.ctx.clone();
         let tx = self.tx.clone();
         thread::spawn(move || {
             let creds = creds.as_ref().map(|(u, p)| (u.as_str(), p.as_str()));
-            let _ = tx.send(Finished::Docker(crate::docker::login(&ctx, &host, creds)));
+            let _ = tx.send(Finished::Saved(crate::docker::login(&ctx, &host, creds)));
         });
         self.message("Updating Docker login…");
         Ok(())
@@ -929,6 +947,34 @@ impl App {
                 self.store.relocate(&p)?;
                 self.message("Settings file moved");
             }
+            Purpose::ReLogin(plan) => {
+                ensure!(!self.saving, "A credential update is running");
+                let username = if fields.len() > 1 {
+                    fields[0].value.clone()
+                } else {
+                    String::new()
+                };
+                let input = &fields.last().unwrap().value;
+                let token = if let Some(k) = input.strip_prefix('@') {
+                    self.store
+                        .settings
+                        .variables
+                        .get(k)
+                        .ok_or_else(|| anyhow!("No stored key has this name"))?
+                } else {
+                    input
+                }
+                .clone();
+                ensure!(!token.is_empty(), "Enter a replacement token");
+                let ctx = self.ctx.clone();
+                let plan = plan.clone();
+                let tx = self.tx.clone();
+                self.saving = true;
+                thread::spawn(move || {
+                    let _ = tx.send(Finished::Saved(plan.run(&ctx, &username, &token)));
+                });
+                self.message("Updating credential…");
+            }
             Purpose::DockerLogin(host) => {
                 let raw = host.as_ref().unwrap_or(&fields[0].value).clone();
                 let user = &fields[fields.len() - 2].value;
@@ -1076,4 +1122,4 @@ impl App {
     }
 }
 
-const HELP: &str = "Navigation\n↑ ↓ / k j    Move selection\n← → / h l    Back or open\nEnter        Open selection or details\nPgUp PgDn    Move through a long list\nHome End     First or last row\n\nRepositories\nc            Check reachability\nv            Verify a credential\na / e / d    Add, edit URL, remove\nx            Enable or disable\nr            Rescan\n!            Read scan notes\nE            Open native config in your editor\n\nSettings\ns            Open settings\na / e / d    Add, edit, remove stored values\nEnter        Change selected setting\n\nForms\nTab          Next field\nShift+Tab    Previous field\nCtrl+U       Clear field\nCtrl+S       Save or run check\nEsc          Cancel or go back\nq / Ctrl+C   Quit from a main screen";
+const HELP: &str = "Navigation\n↑ ↓ / k j    Move selection\n← → / h l    Back or open\nEnter        Open selection or details\nPgUp PgDn    Move through a long list\nHome End     First or last row\n\nRepositories\nc            Check reachability\nv            Verify a credential\nL            Re-login to the selected URL\na / e / d    Add, edit URL, remove\nx            Enable or disable\nr            Rescan\n!            Read scan notes\nE            Open native config in your editor\n\nSettings\ns            Open settings\na / e / d    Add, edit, remove stored values\nEnter        Change selected setting\n\nForms\nTab          Next field\nShift+Tab    Previous field\nCtrl+U       Clear field\nCtrl+S       Save or run check\nEsc          Cancel or go back\nq / Ctrl+C   Quit from a main screen";

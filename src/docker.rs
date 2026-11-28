@@ -5,11 +5,7 @@ use crate::{
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::{Value, json};
-use std::{
-    io::Write,
-    process::{Command, Stdio},
-    time::Duration,
-};
+use std::{io::Write, process::Stdio, time::Duration};
 use wait_timeout::ChildExt;
 
 pub fn host(input: &str) -> Result<String> {
@@ -66,10 +62,7 @@ pub fn login(c: &Context, registry: &str, creds: Option<(&str, &str)>) -> Result
         })?;
         return Ok("Demo registry list updated".into());
     }
-    let exe = c
-        .program("docker")
-        .ok_or_else(|| anyhow!("Docker CLI is required"))?;
-    let mut cmd = Command::new(exe);
+    let mut cmd = c.native("docker")?;
     if let Some((u, _)) = creds {
         cmd.args(["login", &host, "--username", u, "--password-stdin"]);
     } else {

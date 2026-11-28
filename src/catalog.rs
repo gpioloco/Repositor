@@ -256,6 +256,34 @@ impl Context {
         }
         None
     }
+    pub fn native(&self, name: &str) -> anyhow::Result<std::process::Command> {
+        let bin = self
+            .program(name)
+            .ok_or_else(|| anyhow::anyhow!("The {name} client is required"))?;
+        if self.windows
+            && !bin
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("com"))
+        {
+            if name == "npm"
+                && let Some(node) = self.program("node")
+                && node
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+            {
+                for dir in [bin.parent(), node.parent()].into_iter().flatten() {
+                    let cli = dir.join("node_modules/npm/bin/npm-cli.js");
+                    if cli.is_file() {
+                        let mut cmd = std::process::Command::new(&node);
+                        cmd.arg(cli);
+                        return Ok(cmd);
+                    }
+                }
+            }
+            anyhow::bail!("A native executable for {name} is required");
+        }
+        Ok(std::process::Command::new(bin))
+    }
     pub fn short(&self, path: &Path) -> String {
         path.strip_prefix(&self.home)
             .map(|p| format!("~/{}", p.display()))

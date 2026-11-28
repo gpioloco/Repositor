@@ -132,3 +132,32 @@ pub fn permissions(temp: &Path, original: &Path, private: bool) -> Result<()> {
     }
     Ok(())
 }
+
+pub fn protect_nuget(value: &str) -> Result<String> {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use std::ptr::null;
+    use windows_sys::Win32::Security::Cryptography::{
+        CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData,
+    };
+    let blob = |b: &[u8]| CRYPT_INTEGER_BLOB {
+        cbData: b.len() as u32,
+        pbData: b.as_ptr().cast_mut(),
+    };
+    unsafe {
+        let mut encrypted = CRYPT_INTEGER_BLOB::default();
+        check(CryptProtectData(
+            &blob(value.as_bytes()),
+            null(),
+            &blob(b"NuGet"),
+            null(),
+            null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut encrypted,
+        ))?;
+        let _owned = Local(encrypted.pbData.cast());
+        Ok(STANDARD.encode(std::slice::from_raw_parts(
+            encrypted.pbData,
+            encrypted.cbData as usize,
+        )))
+    }
+}
