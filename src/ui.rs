@@ -171,7 +171,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     ])
     .areas(outer);
     let section = match app.page {
-        Page::Managers => "Package managers",
+        Page::Managers => "Inventory",
         Page::Remotes => app.inv().map(|v| v.manager.name).unwrap_or("Repositories"),
         Page::Settings => "Settings",
     };
@@ -239,7 +239,7 @@ fn inventory(f: &mut Frame, body: Rect, app: &App) {
             divider.inner(Margin::new(1, 0)),
         );
         (left, Some(right))
-    } else if app.page == Page::Remotes && body.height >= 13 {
+    } else if app.page == Page::Remotes && body.height >= 9 {
         let [left, right] = Layout::vertical([C::Percentage(58), C::Fill(1)]).areas(body);
         (left, Some(right))
     } else {
@@ -255,7 +255,7 @@ fn inventory(f: &mut Frame, body: Rect, app: &App) {
     let _ = gap;
     if app.page == Page::Managers {
         heading(f, head, "Package managers", &app.records.len().to_string());
-        line(f, sub, "Detected on this system", ink(MUTED));
+        heading(f, sub, "Client", "Repos");
         let lines = app
             .records
             .iter()
