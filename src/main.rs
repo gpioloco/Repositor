@@ -3,6 +3,7 @@ mod ini;
 mod inventory;
 mod readers;
 mod sources;
+mod storage;
 use anyhow::Result;
 fn main() -> Result<()> {
     let context = catalog::Context::system()?;
