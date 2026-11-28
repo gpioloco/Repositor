@@ -85,11 +85,20 @@ pub fn update(
     Ok(revision(&data))
 }
 
-#[derive(Default, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub brand_icons: bool,
     pub variables: BTreeMap<String, String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            brand_icons: true,
+            variables: BTreeMap::new(),
+        }
+    }
 }
 
 pub struct Store {

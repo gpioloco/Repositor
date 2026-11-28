@@ -149,6 +149,63 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
             ]);
             cmd
         }
+        Kind::Docker | Kind::Nuget => {
+            let status = agent()
+                .get(u.as_str())
+                .call()
+                .map_err(failure)?
+                .status()
+                .as_u16();
+            match status {
+                401 | 403 => {}
+                200..=299 => return Ok("Public read · credential validity unknown".into()),
+                _ => return Ok(format!("Inconclusive · anonymous HTTP {status}")),
+            }
+            if k == Kind::Docker {
+                let bin = c
+                    .program("docker")
+                    .ok_or_else(|| anyhow!("Docker CLI is required"))?;
+                let mut cmd = Command::new(bin);
+                // A pipe (not /dev/null, which some clients classify as a terminal)
+                // makes the CLI's interactive and device-code fallbacks unavailable.
+                let host = if u.origin().ascii_serialization() == "https://registry-1.docker.io" {
+                    "docker.io"
+                } else {
+                    &u[url::Position::BeforeHost..url::Position::AfterPort]
+                };
+                cmd.current_dir(scratch.path()).args(["login", host]);
+                cmd
+            } else {
+                let bin = c
+                    .program("dotnet")
+                    .ok_or_else(|| anyhow!("The .NET 8.0.2xx SDK or later is required"))?;
+                let mut cmd = Command::new(bin);
+                cmd.current_dir(scratch.path())
+                    .args([
+                        "package",
+                        "search",
+                        "projectq-feed-check",
+                        "--take",
+                        "1",
+                        "--source",
+                        u.as_str(),
+                        "--format",
+                        "json",
+                    ])
+                    .env("NUGET_HTTP_CACHE_PATH", scratch.path())
+                    .env("DOTNET_NOLOGO", "1")
+                    .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+                    .env("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1");
+                if let Some(s) = &r.source {
+                    ensure!(
+                        read(&s.path)?.as_deref().map(revision) == Some(r.rev),
+                        "Feed config changed. Refresh first"
+                    );
+                    cmd.arg("--configfile").arg(&s.path);
+                }
+                cmd
+            }
+        }
         Kind::Npm | Kind::Pnpm | Kind::Bun => {
             let exe = c.program("npm").ok_or_else(|| {
                 anyhow!("Use a saved or typed token, or install npm for native checks")
@@ -175,10 +232,11 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
     };
     let mut output = tempfile::tempfile()?;
     let mut child = cmd
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stderr(Stdio::null())
         .stdout(output.try_clone()?)
         .spawn()?;
+    drop(child.stdin.take());
     let status = match child.wait_timeout(Duration::from_secs(12))? {
         Some(s) => s,
         None => {
@@ -194,6 +252,27 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
     output.rewind()?;
     let mut data = Vec::new();
     output.take(64 * 1024).read_to_end(&mut data)?;
+    if k == Kind::Nuget {
+        let data: Value = serde_json::from_slice(&data)
+            .map_err(|_| anyhow!("Unexpected SDK response. Check the .NET SDK version"))?;
+        ensure!(
+            data["problems"].as_array().is_some_and(|v| v.is_empty())
+                && data["searchResult"]
+                    .as_array()
+                    .is_some_and(|v| v.len() == 1 && v[0]["packages"].is_array()),
+            "NuGet could not read the selected feed"
+        );
+        return Ok("Verified · NuGet could read the protected feed".into());
+    }
+    if k == Kind::Docker {
+        ensure!(
+            String::from_utf8_lossy(&data)
+                .lines()
+                .any(|l| l.trim() == "Login Succeeded"),
+            "Docker did not confirm registry login"
+        );
+        return Ok("Docker confirmed login for this registry".into());
+    }
     if k == Kind::Conan {
         let v: Value = serde_json::from_slice(&data)
             .map_err(|_| anyhow!("Conan returned an unexpected auth result"))?;
@@ -351,7 +430,7 @@ mod tests {
                         .collect();
                     let auth = head
                         .iter()
-                        .any(|s| s.to_ascii_lowercase() == "authorization: bearer fixture");
+                        .any(|s| s.eq_ignore_ascii_case("authorization: bearer fixture"));
                     if n != 401 {
                         assert!(auth);
                     }

@@ -264,10 +264,10 @@ impl App {
         }
     }
     pub fn paste(&mut self, text: &str) {
-        if let Some(Dialog::Form { fields, focus, .. }) = &mut self.dialog {
-            if let Some(field) = fields.get_mut(*focus) {
-                field.insert(text);
-            }
+        if let Some(Dialog::Form { fields, focus, .. }) = &mut self.dialog
+            && let Some(field) = fields.get_mut(*focus)
+        {
+            field.insert(text);
         }
     }
     fn on_page(&mut self, key: Key) -> Result<()> {
@@ -568,16 +568,16 @@ impl App {
         let kind = self.inv().unwrap().manager.kind;
         let mut methods = vec![];
         let mut options = vec![];
-        if matches!(kind, Kind::Conan | Kind::Npm | Kind::Pnpm | Kind::Bun) {
+        let native = match kind {
+            Kind::Docker => Some("Docker saved login · may refresh"),
+            Kind::Nuget => Some("NuGet feed read · native providers"),
+            Kind::Conan => Some("Conan session · may refresh login"),
+            Kind::Npm | Kind::Pnpm | Kind::Bun => Some("npm profile · native login"),
+            _ => None,
+        };
+        if let Some(label) = native {
             methods.push(Method::Native);
-            options.push(
-                if kind == Kind::Conan {
-                    "Conan session · may refresh login"
-                } else {
-                    "npm profile · native login"
-                }
-                .into(),
-            );
+            options.push(label.into());
         }
         if kind == Kind::Docker {
             methods.push(Method::Basic);

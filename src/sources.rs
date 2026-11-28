@@ -45,7 +45,7 @@ pub struct Source {
 
 impl Source {
     pub fn editable(&self) -> bool {
-        !matches!(self.scope, "System" | "Environment")
+        (self.format == Format::Mirrors || !matches!(self.scope, "System" | "Environment"))
             && matches!(
                 self.format,
                 Format::Cargo
