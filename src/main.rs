@@ -1,22 +1,159 @@
+mod app;
 mod catalog;
 mod check;
+mod demo;
 mod edit;
 mod ini;
 mod inventory;
 mod readers;
 mod sources;
 mod storage;
-use anyhow::Result;
-fn main() -> Result<()> {
-    let context = catalog::Context::system()?;
-    for record in inventory::scan(&context) {
-        println!(
-            "{:<14} {} entries",
-            record.manager.name,
-            record.remotes.len()
-        );
+mod ui;
+
+#[cfg(test)]
+mod edit_tests;
+
+use anyhow::{Result, anyhow, bail, ensure};
+use app::App;
+use catalog::Context;
+use crossterm::{
+    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
+    execute,
+};
+use signal_hook::{
+    consts::{SIGHUP, SIGINT, SIGTERM},
+    flag,
+};
+use std::{
+    env,
+    io::{self, IsTerminal},
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+use storage::Store;
+
+const USAGE: &str = "ProjectQ · package registry inventory
+
+Usage: projectq [--demo] [--list] [--config PATH]
+
+  --demo         Open temporary example configurations
+  --list         Print the inventory and exit
+  --config PATH  Use a specific ProjectQ settings file
+  --version      Print the version
+  --help         Show this help
+
+The interactive view opens when stdin and stdout are terminals.
+Press ? inside the TUI for keyboard shortcuts.";
+
+struct Restore;
+impl Drop for Restore {
+    fn drop(&mut self) {
+        let _ = execute!(io::stdout(), DisableBracketedPaste);
+        ratatui::restore();
+    }
+}
+fn interactive(mut app: App) -> Result<()> {
+    let stop = Arc::new(AtomicBool::new(false));
+    for sig in [SIGHUP, SIGINT, SIGTERM] {
+        flag::register(sig, Arc::clone(&stop))?;
+    }
+    let _restore = Restore;
+    let mut terminal = ratatui::try_init()?;
+    execute!(io::stdout(), EnableBracketedPaste)?;
+    let plain = env::var_os("NO_COLOR").is_some();
+    let mut dirty = true;
+    while !app.quit && !stop.load(Ordering::Relaxed) {
+        dirty |= app.update();
+        if dirty {
+            terminal.draw(|f| {
+                ui::draw(f, &app);
+                if plain {
+                    for cell in &mut f.buffer_mut().content {
+                        cell.fg = ratatui::style::Color::Reset;
+                        cell.bg = ratatui::style::Color::Reset;
+                    }
+                }
+            })?;
+            dirty = false;
+        }
+        if event::poll(Duration::from_millis(125))? {
+            match event::read()? {
+                Event::Key(k) if k.kind != KeyEventKind::Release => {
+                    app.handle(k);
+                    dirty = true;
+                }
+                Event::Paste(s) => {
+                    app.paste(&s);
+                    dirty = true;
+                }
+                Event::Resize(..) => dirty = true,
+                _ => {}
+            }
+        }
     }
     Ok(())
 }
-#[cfg(test)]
-mod edit_tests;
+fn main() -> Result<()> {
+    let mut args = env::args_os().skip(1);
+    let mut demo = false;
+    let mut list = false;
+    let mut config = None;
+    while let Some(a) = args.next() {
+        match a.to_str() {
+            Some("--help" | "-h") => {
+                println!("{USAGE}");
+                return Ok(());
+            }
+            Some("--version" | "-V") => {
+                println!("projectq {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            Some("--demo") => demo = true,
+            Some("--list") => list = true,
+            Some("--config") => {
+                config = Some(PathBuf::from(
+                    args.next()
+                        .ok_or_else(|| anyhow!("--config needs a file path"))?,
+                ))
+            }
+            _ => bail!("Unknown option. Use projectq --help"),
+        }
+    }
+    ensure!(
+        !demo || config.is_none(),
+        "Demo mode uses an isolated settings file"
+    );
+    let fixture = if demo { Some(demo::create()?) } else { None };
+    let ctx = match &fixture {
+        Some((_, ctx)) => ctx.clone(),
+        None => Context::system()?,
+    };
+    if list || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        for inv in inventory::scan(&ctx) {
+            println!("{}  ({})", inv.manager.name, inv.remotes.len());
+            for r in inv.remotes {
+                println!(
+                    "  {:11} {:24} {}{}",
+                    r.scope,
+                    r.entry.name,
+                    r.entry.url,
+                    if r.entry.enabled { "" } else { " [disabled]" }
+                );
+            }
+            for n in inv.notices {
+                println!("  Scan note   {}", inventory::clean(&n));
+            }
+        }
+        return Ok(());
+    }
+    let path = config
+        .or_else(|| ctx.var("PROJECTQ_CONFIG").map(PathBuf::from))
+        .map(|p| ctx.cwd.join(p))
+        .unwrap_or_else(|| ctx.xdg.join("projectq/settings.toml"));
+    let app = App::new(ctx, Store::open(path)?);
+    interactive(app)
+}
