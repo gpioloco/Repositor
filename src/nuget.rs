@@ -143,7 +143,7 @@ pub fn has_credentials(data: &str, name: &str) -> anyhow::Result<bool> {
             })
     }))
 }
-fn append_child(
+pub fn append_child(
     out: &mut String,
     range: std::ops::Range<usize>,
     name: &str,

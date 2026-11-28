@@ -29,6 +29,10 @@ pub enum Kind {
     Pacman,
     Brew,
     Flatpak,
+    Winget,
+    Chocolatey,
+    Scoop,
+    Vcpkg,
 }
 
 pub struct Manager {
@@ -50,6 +54,31 @@ macro_rules! catalog {
 }
 
 catalog![
+    (
+        Winget,
+        "WinGet",
+        "Windows packages",
+        ["winget"],
+        '\u{e70f}',
+        "Wg"
+    ),
+    (
+        Chocolatey,
+        "Chocolatey",
+        "Windows packages",
+        ["choco"],
+        '\u{f487}',
+        "Ch"
+    ),
+    (
+        Scoop,
+        "Scoop",
+        "Windows buckets",
+        ["scoop"],
+        '\u{f487}',
+        "Sc"
+    ),
+    (Vcpkg, "vcpkg", "C and C++", ["vcpkg"], '\u{e7a3}', "Vc"),
     (Cargo, "Cargo", "Rust", ["cargo"], '\u{e7a8}', "Rs"),
     (Conan, "Conan", "C and C++", ["conan"], '\u{e7a3}', "C+"),
     (
@@ -233,7 +262,7 @@ impl Context {
             return None;
         }
         let extensions = if self.windows {
-            vec![".exe", ".com", ".cmd", ".bat"]
+            vec![".exe", ".com", ".cmd", ".bat", ".ps1"]
         } else {
             vec![""]
         };

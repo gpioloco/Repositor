@@ -111,6 +111,8 @@ pub fn apply(
                 crate::yaml::change(source.format, data, name, url, change)
             }
             F::Go => go(data, name, url, change),
+            F::Chocolatey => crate::windows_managers::choco_edit(data, name, url, change),
+            F::Vcpkg => crate::windows_managers::vcpkg_change(source, data, name, url, change, ""),
             F::Nuget => nuget(data, name, url, old, change),
             F::Deb822 => deb_toggle(data, name, old.unwrap().enabled),
             _ => bail!("This source is read-only"),

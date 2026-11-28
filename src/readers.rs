@@ -467,6 +467,24 @@ fn pacman(
 pub fn parse(c: &Context, kind: Kind, s: &Source, data: &str) -> Result<Vec<Entry>> {
     let mut out = Vec::new();
     match s.format {
+        F::Chocolatey => out = crate::windows_managers::chocolatey(data)?,
+        F::Scoop => {
+            for field in ini::items(data, false) {
+                if field.section == "remote \"origin\"" && field.key == "url" {
+                    row(
+                        &mut out,
+                        crate::windows_managers::bucket_name(s).unwrap_or("Bucket"),
+                        &field.value,
+                        false,
+                    );
+                }
+            }
+        }
+        F::Vcpkg => {
+            let json = serde_json::from_str(data).map_err(|_| anyhow!("Invalid vcpkg JSON"))?;
+            out = crate::windows_managers::vcpkg(s, &json);
+        }
+
         F::Cargo | F::Uv | F::Pyproject | F::Poetry | F::Bun => {
             let d = toml::from_str(data).map_err(|_| anyhow!("Invalid TOML"))?;
             toml_rows(kind, s.format, &d, &mut out);

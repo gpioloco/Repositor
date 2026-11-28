@@ -136,11 +136,24 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str)> {
                 {
                     k.insert(2, ("L", "re-login"));
                 }
-                if app.inv().is_some_and(|i| !i.targets.is_empty()) {
+                if app.inv().is_some_and(|i| {
+                    !i.targets.is_empty()
+                        || matches!(
+                            i.manager.kind,
+                            crate::catalog::Kind::Winget | crate::catalog::Kind::Scoop
+                        )
+                }) {
                     k.push(("a", "add"));
                 }
-                if app.login_row() || app.row().is_some_and(|r| r.entry.editable) {
+                if app.login_row()
+                    || app
+                        .row()
+                        .is_some_and(|r| r.entry.editable || crate::windows_managers::is_bucket(r))
+                {
                     k.extend([("e", "edit"), ("d", "remove")]);
+                }
+                if app.row().is_some_and(|r| r.scope == "WinGet") {
+                    k.push(("d", "remove"));
                 }
                 if app.row().is_some_and(|r| r.entry.toggle) {
                     k.push(("x", "toggle"));

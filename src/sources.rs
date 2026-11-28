@@ -34,6 +34,9 @@ pub enum Format {
     Pacman,
     Brew,
     Flatpak,
+    Chocolatey,
+    Scoop,
+    Vcpkg,
 }
 
 #[derive(Clone, Debug)]
@@ -45,7 +48,8 @@ pub struct Source {
 
 impl Source {
     pub fn editable(&self) -> bool {
-        (self.format == Format::Mirrors || !matches!(self.scope, "System" | "Environment"))
+        (matches!(self.format, Format::Mirrors | Format::Chocolatey)
+            || !matches!(self.scope, "System" | "Environment"))
             && matches!(
                 self.format,
                 Format::Cargo
@@ -65,6 +69,8 @@ impl Source {
                     | Format::Gem
                     | Format::Helm
                     | Format::Go
+                    | Format::Chocolatey
+                    | Format::Vcpkg
                     | Format::Composer
             )
     }
@@ -115,6 +121,38 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
         }
     };
     match kind {
+        Kind::Winget => {}
+        Kind::Chocolatey => {
+            if c.windows || c.var("ChocolateyInstall").is_some() {
+                add(
+                    F::Chocolatey,
+                    c.path_var("ChocolateyInstall", e.join("chocolatey"))
+                        .join("config/chocolatey.config"),
+                    "System",
+                );
+            }
+        }
+        Kind::Scoop => {
+            for d in dirs(&c.path_var("SCOOP", h.join("scoop")).join("buckets")) {
+                add(F::Scoop, d.join(".git/config"), "User");
+            }
+        }
+        Kind::Vcpkg => {
+            let root = p
+                .ancestors()
+                .find(|d| {
+                    d.join("vcpkg-configuration.json").exists() || d.join("vcpkg.json").exists()
+                })
+                .unwrap_or(p);
+            let cfg = root.join("vcpkg-configuration.json");
+            let manifest = root.join("vcpkg.json");
+            if cfg.exists() || !manifest.exists() {
+                add(F::Vcpkg, cfg, "Project");
+            }
+            if manifest.exists() {
+                add(F::Vcpkg, manifest, "Project");
+            }
+        }
         Kind::Cargo => {
             let dir = c.path_var("CARGO_HOME", h.join(".cargo"));
             let choose = |d: &Path| {

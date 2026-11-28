@@ -14,6 +14,7 @@ mod storage;
 mod ui;
 #[cfg(windows)]
 mod windows;
+mod windows_managers;
 mod yaml;
 
 #[cfg(test)]

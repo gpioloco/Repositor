@@ -241,3 +241,71 @@ fn nuget_inherited_flags_and_clear_follow_directory_order() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn windows_managers_preserve_native_configuration() -> Result<()> {
+    let (_tmp, mut c) = crate::demo::create()?;
+    c.windows = true;
+    let proj = c.cwd.join("vcpkg-configuration.json");
+    let choco = c.etc.join("chocolatey/config/chocolatey.config");
+    fs::create_dir_all(choco.parent().unwrap())?;
+    fs::write(
+        &choco,
+        "<chocolatey><sources><source id='work' value='https://choco.example/' priority='1'/></sources></chocolatey>",
+    )?;
+    let source = Source {
+        format: Format::Vcpkg,
+        path: proj.clone(),
+        scope: "Project",
+    };
+    crate::windows_managers::add_vcpkg(
+        &source,
+        None,
+        "widget*",
+        "https://git.example/vcpkg",
+        "0123456789012345678901234567890123456789",
+    )?;
+    let rows = crate::inventory::scan(&c);
+    let reg = &rows
+        .iter()
+        .find(|i| i.manager.kind == Kind::Vcpkg)
+        .unwrap()
+        .remotes[0];
+    assert_eq!(reg.entry.name, "widget*");
+    apply(
+        &c,
+        Kind::Vcpkg,
+        &source,
+        Some(reg.rev),
+        Some(&reg.entry),
+        &Change::SetUrl("https://new.example/git".into()),
+    )?;
+    assert!(fs::read_to_string(&proj)?.contains("widget*"));
+    let repo = &rows
+        .iter()
+        .find(|i| i.manager.kind == Kind::Chocolatey)
+        .unwrap()
+        .remotes[0];
+    apply(
+        &c,
+        Kind::Chocolatey,
+        repo.source.as_ref().unwrap(),
+        Some(repo.rev),
+        Some(&repo.entry),
+        &Change::Toggle,
+    )?;
+    let text = fs::read_to_string(choco)?;
+    assert!(text.contains("priority='1'") && text.contains("disabled=\"true\""));
+    for (k, path) in [
+        (Kind::Nuget, c.xdg.join("NuGet/NuGet.Config")),
+        (Kind::Pip, c.xdg.join("pip/pip.ini")),
+        (Kind::Docker, c.home.join(".docker/daemon.json")),
+    ] {
+        assert!(
+            crate::sources::sources(&c, k)
+                .iter()
+                .any(|s| s.path == path)
+        );
+    }
+    Ok(())
+}

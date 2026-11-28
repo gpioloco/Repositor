@@ -70,6 +70,7 @@ pub enum Purpose {
     Auth(Method, Option<String>),
     DockerLogin(Option<String>),
     ReLogin(Box<crate::login::Login>),
+    NativeAdd(Kind),
 }
 #[derive(Clone)]
 pub enum Pick {
@@ -81,6 +82,7 @@ pub enum Pick {
 #[derive(Clone)]
 pub enum Delete {
     Remote,
+    Native,
     Docker(String),
     Variable(String),
 }
@@ -386,6 +388,23 @@ impl App {
             }
             Key::Char('a') if self.page == Page::Remotes => {
                 let i = self.inv().unwrap();
+                if matches!(i.manager.kind, Kind::Winget | Kind::Scoop) {
+                    let kind = i.manager.kind;
+                    let mut fields = vec![
+                        Field::new("Name", "", false),
+                        Field::new("Repository URL", "", false),
+                    ];
+                    if kind == Kind::Winget {
+                        fields.push(Field::new("Source type (optional)", "", false));
+                    }
+                    self.form(
+                        "Add source",
+                        "Use the native package manager",
+                        fields,
+                        Purpose::NativeAdd(kind),
+                    );
+                    return Ok(());
+                }
                 ensure!(
                     !i.targets.is_empty(),
                     "No writable repository format for this manager"
@@ -426,7 +445,10 @@ impl App {
                     self.docker_form(Some(r.entry.url.clone()));
                     return Ok(());
                 }
-                ensure!(r.entry.editable, "This entry is read-only");
+                ensure!(
+                    r.entry.editable || crate::windows_managers::is_bucket(r),
+                    "This entry is read-only"
+                );
                 self.form(
                     "Edit endpoint",
                     &self.origin(),
@@ -441,6 +463,14 @@ impl App {
                         title: "Log out of this registry?".into(),
                         note: format!("Docker will remove the saved login for {}", r.entry.url),
                         action: Delete::Docker(r.entry.url.clone()),
+                    });
+                    return Ok(());
+                }
+                if crate::windows_managers::is_bucket(r) || r.scope == "WinGet" {
+                    self.dialog = Some(Dialog::Confirm {
+                        title: "Remove native source?".into(),
+                        note: format!("{} · {}", r.entry.name, r.entry.url),
+                        action: Delete::Native,
                     });
                     return Ok(());
                 }
@@ -666,6 +696,12 @@ impl App {
         ) {
             fields.push(Field::new(edit::name_hint(s.format), name, false));
         }
+        if s.format == Format::Vcpkg {
+            fields = vec![
+                Field::new("Package patterns", "", false),
+                Field::new("Baseline Git commit", "", false),
+            ];
+        }
         fields.push(Field::new("URL", "", false));
         self.form(
             "Add repository",
@@ -698,6 +734,29 @@ impl App {
             Purpose::DockerLogin(host.clone()),
         );
     }
+    fn native_change(
+        &mut self,
+        k: Kind,
+        r: Option<Remote>,
+        ch: Change,
+        source_type: String,
+    ) -> Result<()> {
+        ensure!(!self.saving, "Another change is running");
+        self.saving = true;
+        let ctx = self.ctx.clone();
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let _ = tx.send(Finished::Saved(crate::windows_managers::native(
+                &ctx,
+                k,
+                r.as_ref(),
+                &ch,
+                &source_type,
+            )));
+        });
+        self.message("Updating native source…");
+        Ok(())
+    }
     fn docker_job(&mut self, registry: String, creds: Option<(String, String)>) -> Result<()> {
         let host = crate::docker::host(&registry)?;
         ensure!(!self.saving, "A Docker login change is already running");
@@ -713,6 +772,9 @@ impl App {
     }
     fn change(&mut self, ch: &Change) -> Result<()> {
         let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
+        if crate::windows_managers::is_bucket(r) {
+            return self.native_change(Kind::Scoop, Some(r.clone()), ch.clone(), String::new());
+        }
         let s = r
             .source
             .as_ref()
@@ -881,6 +943,28 @@ impl App {
     }
     fn submit(&mut self, p: &Purpose, fields: &[Field]) -> Result<()> {
         match p {
+            Purpose::NativeAdd(k) => {
+                self.native_change(
+                    *k,
+                    None,
+                    Change::Add {
+                        name: fields[0].value.trim().into(),
+                        url: fields[1].value.trim().into(),
+                    },
+                    fields.get(2).map(|f| f.value.trim()).unwrap_or("").into(),
+                )?;
+            }
+            Purpose::Add(s, rev) if s.format == Format::Vcpkg => {
+                crate::windows_managers::add_vcpkg(
+                    s,
+                    *rev,
+                    &fields[0].value,
+                    &fields[2].value,
+                    &fields[1].value,
+                )?;
+                self.refresh();
+                self.message("vcpkg registry added");
+            }
             Purpose::Add(s, rev) => {
                 let url = &fields.last().unwrap().value;
                 let name = if fields.len() == 1 {
@@ -1030,6 +1114,12 @@ impl App {
                     Key::Char('y') => {
                         match action {
                             Delete::Docker(host) => self.docker_job(host.clone(), None)?,
+                            Delete::Native => self.native_change(
+                                self.inv().unwrap().manager.kind,
+                                self.row().cloned(),
+                                Change::Remove,
+                                String::new(),
+                            )?,
                             Delete::Remote => self.change(&Change::Remove)?,
                             Delete::Variable(k) => {
                                 self.store.save(|s| {

@@ -199,6 +199,12 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
                 notices.push(format!("{} · {}", c.short(&s.path), err));
             }
         }
+        if manager.kind == Kind::Winget && executable.is_some() {
+            match crate::windows_managers::winget_rows(c) {
+                Ok(mut native) => remotes.append(&mut native),
+                Err(e) => notices.push(e.to_string()),
+            }
+        }
         if manager.kind == Kind::Nuget {
             crate::nuget::layer(&files, &mut remotes);
         }
