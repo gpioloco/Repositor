@@ -73,6 +73,7 @@ pub enum Purpose {
 #[derive(Clone)]
 pub enum Pick {
     Target,
+    Editor(Vec<PathBuf>),
     Method(Vec<Method>),
     Credential(Method),
 }
@@ -136,6 +137,7 @@ pub struct App {
     pub status: String,
     pub error: bool,
     pub quit: bool,
+    pub editor: Option<PathBuf>,
     pub checks: HashMap<RowId, Checks>,
     generation: u64,
     tx: Sender<Finished>,
@@ -166,6 +168,7 @@ impl App {
             status: String::new(),
             error: false,
             quit: false,
+            editor: None,
             checks: HashMap::new(),
             generation: 0,
             tx,
@@ -239,7 +242,7 @@ impl App {
         }
         dirty
     }
-    fn refresh(&mut self) {
+    pub fn refresh(&mut self) {
         let k = self.inv().map(|i| i.manager.kind);
         let identity = self.row_id();
         self.records = inventory::scan(&self.ctx);
@@ -452,6 +455,33 @@ impl App {
                 self.start_check(Method::Reach, String::new())?
             }
             Key::Char('v') if self.page == Page::Remotes => self.method()?,
+            Key::Char('E') if self.page != Page::Settings => {
+                if self.page == Page::Remotes
+                    && let Some(s) = self.row().and_then(|r| r.source.as_ref())
+                {
+                    self.editor = Some(s.path.clone());
+                } else {
+                    let i = self.inv().ok_or_else(|| anyhow!("Select a manager"))?;
+                    let paths: Vec<_> = crate::sources::sources(&self.ctx, i.manager.kind)
+                        .into_iter()
+                        .filter(|s| s.path.is_file())
+                        .map(|s| s.path)
+                        .collect();
+                    ensure!(!paths.is_empty(), "No native configuration file found");
+                    if paths.len() == 1 {
+                        self.editor = Some(paths[0].clone());
+                    } else {
+                        self.dialog = Some(Dialog::Pick {
+                            title: "Open source file".into(),
+                            note: "Use your terminal editor to change the native configuration"
+                                .into(),
+                            options: paths.iter().map(|p| self.ctx.short(p)).collect(),
+                            index: 0,
+                            pick: Pick::Editor(paths),
+                        });
+                    }
+                }
+            }
             Key::Char('!') if self.page != Page::Settings => {
                 let notes = self.inv().map(|i| i.notices.join("\n")).unwrap_or_default();
                 self.dialog = Some(Dialog::Text {
@@ -979,6 +1009,7 @@ impl App {
                     Key::Char('k') | Key::Up => *index = moved(*index, -1, options.len()),
                     Key::Enter | Key::Right | Key::Char('l') => {
                         match pick {
+                            Pick::Editor(paths) => self.editor = Some(paths[*index].clone()),
                             Pick::Target => self.add_form(*index)?,
                             Pick::Method(methods) => self.credential(methods[*index])?,
                             Pick::Credential(m) => self.auth_form(
@@ -1045,4 +1076,4 @@ impl App {
     }
 }
 
-const HELP: &str = "Navigation\n↑ ↓ / k j    Move selection\n← → / h l    Back or open\nEnter        Open selection or details\nPgUp PgDn    Move through a long list\nHome End     First or last row\n\nRepositories\nc            Check reachability\nv            Verify a credential\na / e / d    Add, edit URL, remove\nx            Enable or disable\nr            Rescan\n!            Read scan notes\n\nSettings\ns            Open settings\na / e / d    Add, edit, remove stored values\nEnter        Change selected setting\n\nForms\nTab          Next field\nShift+Tab    Previous field\nCtrl+U       Clear field\nCtrl+S       Save or run check\nEsc          Cancel or go back\nq / Ctrl+C   Quit from a main screen";
+const HELP: &str = "Navigation\n↑ ↓ / k j    Move selection\n← → / h l    Back or open\nEnter        Open selection or details\nPgUp PgDn    Move through a long list\nHome End     First or last row\n\nRepositories\nc            Check reachability\nv            Verify a credential\na / e / d    Add, edit URL, remove\nx            Enable or disable\nr            Rescan\n!            Read scan notes\nE            Open native config in your editor\n\nSettings\ns            Open settings\na / e / d    Add, edit, remove stored values\nEnter        Change selected setting\n\nForms\nTab          Next field\nShift+Tab    Previous field\nCtrl+U       Clear field\nCtrl+S       Save or run check\nEsc          Cancel or go back\nq / Ctrl+C   Quit from a main screen";

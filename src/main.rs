@@ -59,6 +59,22 @@ impl Drop for Restore {
         ratatui::restore();
     }
 }
+fn open_editor(path: &std::path::Path) -> Result<()> {
+    let line = env::var("VISUAL")
+        .or_else(|_| env::var("EDITOR"))
+        .unwrap_or_else(|_| "vi".into());
+    let args = shell_words::split(&line)
+        .map_err(|_| anyhow!("Check the quoting in your editor command"))?;
+    let (bin, args) = args
+        .split_first()
+        .ok_or_else(|| anyhow!("Editor command is empty"))?;
+    let status = std::process::Command::new(bin)
+        .args(args)
+        .arg(path)
+        .status()?;
+    ensure!(status.success(), "Editor exited with {status}");
+    Ok(())
+}
 fn interactive(mut app: App) -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     for sig in [SIGHUP, SIGINT, SIGTERM] {
@@ -71,6 +87,24 @@ fn interactive(mut app: App) -> Result<()> {
     let mut dirty = true;
     while !app.quit && !stop.load(Ordering::Relaxed) {
         dirty |= app.update();
+        if let Some(path) = app.editor.take() {
+            execute!(io::stdout(), DisableBracketedPaste)?;
+            ratatui::try_restore()?;
+            let result = open_editor(&path);
+            crossterm::terminal::enable_raw_mode()?;
+            execute!(
+                io::stdout(),
+                crossterm::terminal::EnterAlternateScreen,
+                EnableBracketedPaste
+            )?;
+            terminal.clear()?;
+            app.refresh();
+            app.error = result.is_err();
+            app.status = result
+                .map(|_| "Source reloaded".into())
+                .unwrap_or_else(|e| e.to_string());
+            dirty = true;
+        }
         if dirty {
             terminal.draw(|f| {
                 ui::draw(f, &app);

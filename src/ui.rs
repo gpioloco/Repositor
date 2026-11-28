@@ -139,6 +139,9 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str)> {
                 if app.row().is_some_and(|r| r.entry.toggle) {
                     k.push(("x", "toggle"));
                 }
+                if !app.row().is_some_and(|r| r.entry.editable) {
+                    k.push(("E", "source file"));
+                }
                 k.push(("s", "settings"));
                 k
             }
