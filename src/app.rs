@@ -192,10 +192,9 @@ impl App {
     pub fn row(&self) -> Option<&Remote> {
         self.inv()?.remotes.get(self.remote)
     }
-    fn row_id(&self) -> Option<RowId> {
-        let r = self.row()?;
-        Some((
-            self.inv()?.manager.kind,
+    fn id(kind: Kind, r: &Remote) -> RowId {
+        (
+            kind,
             r.source
                 .as_ref()
                 .map(|s| s.path.display().to_string())
@@ -203,7 +202,13 @@ impl App {
             r.entry.key.clone(),
             r.entry.url.clone(),
             r.rev,
-        ))
+        )
+    }
+    pub fn checks_for(&self, kind: Kind, r: &Remote) -> Option<&Checks> {
+        self.checks.get(&Self::id(kind, r))
+    }
+    fn row_id(&self) -> Option<RowId> {
+        Some(Self::id(self.inv()?.manager.kind, self.row()?))
     }
     pub fn results(&self) -> Option<&Checks> {
         self.checks.get(&self.row_id()?)

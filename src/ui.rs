@@ -73,21 +73,69 @@ fn wrapped(f: &mut Frame, area: Rect, text: String, style: Style) {
         area,
     );
 }
-fn keybar(keys: &[(&str, &str)], width: u16) -> Line<'static> {
-    let mut spans = vec![];
+fn visible_keys<'a>(keys: &'a [(&'a str, &'a str)], width: u16) -> Vec<(usize, &'a str, &'a str)> {
+    let mut out = vec![];
     let mut used = 0;
-    for (k, v) in keys {
+    for &(k, v) in keys {
         let more = k.width() + v.width() + 3;
-        if used + more > usize::from(width) && !spans.is_empty() {
+        if used + more > usize::from(width) && !out.is_empty() {
             continue;
         }
-        spans.extend([
-            Span::styled((*k).to_owned(), bold(ACCENT)),
-            Span::styled(format!(" {v}  "), ink(MUTED)),
-        ]);
+        out.push((used, k, v));
         used += more;
     }
+    out
+}
+fn keybar(keys: &[(&str, &str)], width: u16) -> Line<'static> {
+    let spans = visible_keys(keys, width)
+        .into_iter()
+        .flat_map(|(_, k, v)| {
+            [
+                Span::styled(k.to_owned(), bold(ACCENT)),
+                Span::styled(format!(" {v}  "), ink(MUTED)),
+            ]
+        })
+        .collect::<Vec<_>>();
     Line::from(spans)
+}
+pub fn mouse(app: &mut App, width: u16, height: u16, ev: crossterm::event::MouseEvent) {
+    use crossterm::event::{
+        KeyCode as K, KeyEvent, KeyModifiers, MouseButton, MouseEventKind as M,
+    };
+    if width < 32 || height < 10 {
+        return;
+    }
+    let left = if width >= 70 { 3 } else { 1 };
+    let bottom = height - if height >= 18 { 2 } else { 1 };
+    let mut modifiers = KeyModifiers::NONE;
+    let key = match ev.kind {
+        M::ScrollDown => K::Down,
+        M::ScrollUp => K::Up,
+        M::Down(MouseButton::Left) if ev.row == bottom && ev.column >= left => {
+            let keys = keys(app);
+            let pos = (ev.column - left) as usize;
+            let Some((_, label, _)) = visible_keys(&keys, width - 2 * left)
+                .into_iter()
+                .find(|(x, k, v)| pos >= *x && pos < *x + k.width() + v.width() + 2)
+            else {
+                return;
+            };
+            match label {
+                "Enter" => K::Enter,
+                "Esc" | "Enter / Esc" => K::Esc,
+                "Tab" => K::Tab,
+                "Ctrl+U" => {
+                    modifiers = KeyModifiers::CONTROL;
+                    K::Char('u')
+                }
+                "↑↓" => K::Down,
+                _ if label.chars().count() == 1 => K::Char(label.chars().next().unwrap()),
+                _ => return,
+            }
+        }
+        _ => return,
+    };
+    app.handle(KeyEvent::new(key, modifiers));
 }
 fn keys(app: &App) -> Vec<(&'static str, &'static str)> {
     match &app.dialog {
@@ -449,7 +497,16 @@ fn preview(f: &mut Frame, area: Rect, app: &App) {
             cut(&r.entry.url, area.width as usize),
             ink(MUTED),
         ));
-        lines.push(Line::raw(""));
+        if let Some(result) = app.checks_for(i.manager.kind, r) {
+            let info = if result.auth.is_empty() {
+                &result.reach
+            } else {
+                &result.auth
+            };
+            lines.push(Line::styled(cut(info, area.width as usize), ink(ACCENT)));
+        } else {
+            lines.push(Line::raw(""));
+        }
     }
     if lines.is_empty() {
         lines.push(Line::styled("No configured entries", ink(MUTED)));

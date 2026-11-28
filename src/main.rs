@@ -25,7 +25,10 @@ use anyhow::{Result, anyhow, bail, ensure};
 use app::App;
 use catalog::Context;
 use crossterm::{
-    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
+    event::{
+        self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+        Event, KeyEventKind,
+    },
     execute,
 };
 #[cfg(unix)]
@@ -61,7 +64,7 @@ Press ? inside the TUI for keyboard shortcuts.";
 struct Restore;
 impl Drop for Restore {
     fn drop(&mut self) {
-        let _ = execute!(io::stdout(), DisableBracketedPaste);
+        let _ = execute!(io::stdout(), DisableBracketedPaste, DisableMouseCapture);
         ratatui::restore();
     }
 }
@@ -89,20 +92,21 @@ fn interactive(mut app: App) -> Result<()> {
     }
     let _restore = Restore;
     let mut terminal = ratatui::try_init()?;
-    execute!(io::stdout(), EnableBracketedPaste)?;
+    execute!(io::stdout(), EnableBracketedPaste, EnableMouseCapture)?;
     let plain = env::var_os("NO_COLOR").is_some();
     let mut dirty = true;
     while !app.quit && !stop.load(Ordering::Relaxed) {
         dirty |= app.update();
         if let Some(path) = app.editor.take() {
-            execute!(io::stdout(), DisableBracketedPaste)?;
+            execute!(io::stdout(), DisableBracketedPaste, DisableMouseCapture)?;
             ratatui::try_restore()?;
             let result = open_editor(&path);
             crossterm::terminal::enable_raw_mode()?;
             execute!(
                 io::stdout(),
                 crossterm::terminal::EnterAlternateScreen,
-                EnableBracketedPaste
+                EnableBracketedPaste,
+                EnableMouseCapture
             )?;
             terminal.clear()?;
             app.refresh();
@@ -127,11 +131,26 @@ fn interactive(mut app: App) -> Result<()> {
         if event::poll(Duration::from_millis(125))? {
             match event::read()? {
                 Event::Key(k) if k.kind != KeyEventKind::Release => {
-                    app.handle(k);
+                    let size = terminal.size()?;
+                    if size.width < 32 || size.height < 10 {
+                        if k.code == event::KeyCode::Char('q')
+                            || (k.code == event::KeyCode::Char('c')
+                                && k.modifiers.contains(event::KeyModifiers::CONTROL))
+                        {
+                            app.quit = true;
+                        }
+                    } else {
+                        app.handle(k);
+                    }
                     dirty = true;
                 }
                 Event::Paste(s) => {
                     app.paste(&s);
+                    dirty = true;
+                }
+                Event::Mouse(m) => {
+                    let size = terminal.size()?;
+                    ui::mouse(&mut app, size.width, size.height, m);
                     dirty = true;
                 }
                 Event::Resize(..) => dirty = true,
