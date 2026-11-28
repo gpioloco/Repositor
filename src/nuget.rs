@@ -3,8 +3,72 @@ use crate::{
     sources::Source,
 };
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 pub const DEFAULT_URL: &str = "https://api.nuget.org/v3/index.json";
+
+pub fn folder(value: &str) -> Option<PathBuf> {
+    let raw = value.trim();
+    if raw.is_empty()
+        || raw.chars().any(char::is_control)
+        || raw.contains(['%', '$', '{', '}']) && !raw.starts_with("file:")
+    {
+        return None;
+    }
+    if raw.starts_with("file:") {
+        let u = url::Url::parse(raw).ok()?;
+        if !u.username().is_empty()
+            || u.password().is_some()
+            || u.query().is_some()
+            || u.fragment().is_some()
+        {
+            return None;
+        }
+        return u.to_file_path().ok();
+    }
+    #[cfg(windows)]
+    if raw.starts_with(r"\\.\") || raw.starts_with(r"\\?\") {
+        return None;
+    }
+    let path = Path::new(raw);
+    if path.is_absolute() || (!raw.contains([':', '?', '#']) && !raw.starts_with('-')) {
+        return Some(path.into());
+    }
+    None
+}
+
+pub fn validate_source(raw: &str) -> anyhow::Result<()> {
+    if folder(raw).is_none() {
+        crate::inventory::public_url(raw)?;
+    }
+    Ok(())
+}
+
+pub fn entry(name: &str, raw: &str) -> crate::inventory::Entry {
+    let mut e = crate::inventory::Entry::new(name, raw);
+    if folder(raw).is_some() {
+        e.url = crate::inventory::clean(raw);
+    }
+    e
+}
+
+pub fn selected_folder(
+    c: &crate::catalog::Context,
+    k: crate::catalog::Kind,
+    r: &Remote,
+) -> Option<PathBuf> {
+    if k != crate::catalog::Kind::Nuget || r.entry.protected {
+        return None;
+    }
+    let path = folder(&r.entry.url)?;
+    Some(
+        r.source
+            .as_ref()
+            .and_then(|s| s.path.parent())
+            .unwrap_or(&c.cwd)
+            .join(path),
+    )
+}
 pub const INITIAL_USER_CONFIG: &str = "<configuration>\n  <packageSources>\n    <add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" protocolVersion=\"3\" />\n  </packageSources>\n</configuration>\n";
 
 // Resolve clear and disable directives in config order while retaining every definition

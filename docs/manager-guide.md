@@ -37,6 +37,8 @@ The optional brand glyphs come from the Nerd Fonts glyph map. Ecosystem glyphs s
 
 NuGet associates credentials and package mappings with a feed name. Editing a feed URL keeps those associations. Removing a feed also removes its local credential and disabled flag. Mappings and credentials in other configuration files can still refer to that name. ProjectQ shows the first-run nuget.org default only when applicable.
 
+NuGet also accepts local folders, relative paths and Windows network shares. For example, add a feed named **Offline** with the path `C:\Build Cache\NuGet` or `\\fileserver\packages`. **c** checks directory access with the current OS account. Relative paths resolve from the configuration file that defines the feed.
+
 ## Operations by source type
 
 | Client or source type | Add, edit, remove in ProjectQ | Temporary disable | Same-URL re-login |

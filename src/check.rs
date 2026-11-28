@@ -349,6 +349,18 @@ fn manual(a: &Agent, k: Kind, u: &Url, method: Method, secret: &str) -> Result<S
 }
 
 pub fn run(c: &Context, k: Kind, r: &Remote, method: Method, secret: &str) -> Result<String> {
+    if let Some(path) = crate::nuget::selected_folder(c, k, r) {
+        ensure!(method == Method::Reach, "Folder feeds use your OS account");
+        if c.demo {
+            return Ok("Demo · folder check is offline".into());
+        }
+        std::fs::read_dir(path).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => anyhow!("Feed folder was not found"),
+            std::io::ErrorKind::PermissionDenied => anyhow!("Access denied by the filesystem"),
+            _ => anyhow!("Feed folder could not be opened · {err}"),
+        })?;
+        return Ok("Reachable · feed folder readable with your OS account".into());
+    }
     let u = destination(k, r, method)?;
     ensure!(
         method == Method::Reach || r.entry.enabled,

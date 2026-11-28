@@ -353,7 +353,7 @@ fn nuget_rows(data: &str, out: &mut Vec<Entry>) -> Result<()> {
                 .is_some_and(|p| p.tag_name().name().eq_ignore_ascii_case("packageSources"))
     }) {
         if let (Some(n), Some(u)) = (v.attribute("key"), v.attribute("value")) {
-            let mut r = Entry::new(n, u);
+            let mut r = crate::nuget::entry(n, u);
             r.enabled = !disabled.iter().any(|s| s.eq_ignore_ascii_case(n));
             r.editable = true;
             r.toggle = true;

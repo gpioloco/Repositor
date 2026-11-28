@@ -260,6 +260,55 @@ fn dnf_removes_only_selected_mirror_in_a_multi_url_section() -> Result<()> {
 }
 
 #[test]
+fn nuget_folder_feed_is_relative_to_its_config_and_uses_filesystem_access() -> Result<()> {
+    let (_d, mut c) = crate::demo::create()?;
+    let s = Source {
+        path: c.cwd.join("NuGet.Config"),
+        format: Format::Nuget,
+        scope: "Project",
+    };
+    let path = "./Package cache";
+    apply(
+        &c,
+        Kind::Nuget,
+        &s,
+        None,
+        None,
+        &Change::Add {
+            name: "Offline".into(),
+            url: path.into(),
+        },
+    )?;
+    fs::create_dir(c.cwd.join("Package cache"))?;
+    let records = crate::inventory::scan(&c);
+    let r = records
+        .iter()
+        .find(|i| i.manager.kind == Kind::Nuget)
+        .unwrap()
+        .remotes
+        .iter()
+        .find(|r| r.entry.name == "Offline")
+        .unwrap();
+    c.demo = false;
+    assert!(
+        crate::check::run(&c, Kind::Nuget, r, crate::check::Method::Reach, "")?
+            .contains("readable")
+    );
+    fs::remove_dir(c.cwd.join("Package cache"))?;
+    assert!(crate::check::run(&c, Kind::Nuget, r, crate::check::Method::Reach, "").is_err());
+    assert!(crate::nuget::folder("https://feed.example/index.json").is_none());
+    #[cfg(windows)]
+    {
+        assert_eq!(
+            crate::nuget::folder(r"\\fileserver\nuget").unwrap(),
+            std::path::Path::new(r"\\fileserver\nuget")
+        );
+        assert!(crate::nuget::folder(r"\\.\pipe\test").is_none());
+    }
+    Ok(())
+}
+
+#[test]
 fn nuget_inherited_flags_and_clear_follow_directory_order() -> Result<()> {
     let (_d, c) = crate::demo::create()?;
     let project = c.cwd.join("nuget.config");

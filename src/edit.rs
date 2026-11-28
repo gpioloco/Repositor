@@ -54,7 +54,6 @@ pub fn apply(
             matches!(source.format, F::AptList | F::Deb822) || simple_name(name),
             "Use letters, numbers, dot, colon, dash, @ or underscore in the name"
         );
-        public_url(url)?;
     } else {
         let e = old.ok_or_else(|| anyhow!("Select a repository"))?;
         if matches!(change, Change::Toggle) {
@@ -63,8 +62,12 @@ pub fn apply(
             ensure!(e.editable && source.editable(), "This entry is read-only");
         }
     }
-    if let Change::SetUrl(u) = change {
-        public_url(u)?;
+    if let Change::Add { url, .. } | Change::SetUrl(url) = change {
+        if source.format == F::Nuget {
+            crate::nuget::validate_source(url)?;
+        } else {
+            public_url(url)?;
+        }
     }
     let name = match change {
         Change::Add { name, .. } => name,

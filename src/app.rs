@@ -930,6 +930,10 @@ impl App {
     fn method(&mut self) -> Result<()> {
         let r = self.row().ok_or_else(|| anyhow!("Select a repository"))?;
         ensure!(
+            crate::nuget::selected_folder(&self.ctx, self.inv().unwrap().manager.kind, r).is_none(),
+            "Folder feeds use your OS account. Press c to check read access"
+        );
+        ensure!(
             r.entry.enabled,
             "Enable the repository before checking its login"
         );
@@ -1031,7 +1035,9 @@ impl App {
             .ok_or_else(|| anyhow!("Select a repository"))?
             .clone();
         let k = self.inv().unwrap().manager.kind;
-        check::destination(k, &r, method)?;
+        if crate::nuget::selected_folder(&self.ctx, k, &r).is_none() {
+            check::destination(k, &r, method)?;
+        }
         ensure!(
             self.pending < 4,
             "Four checks are running. Wait for a result"
