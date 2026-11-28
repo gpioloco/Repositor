@@ -8,6 +8,7 @@ mod edit;
 mod ini;
 mod inventory;
 mod login;
+mod maven;
 mod nuget;
 mod readers;
 mod sources;

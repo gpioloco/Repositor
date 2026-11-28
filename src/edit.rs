@@ -113,6 +113,7 @@ pub fn apply(
             }
             F::Go => go(data, name, url, change),
             F::Chocolatey => crate::windows_managers::choco_edit(data, name, url, change),
+            F::Maven => crate::maven::change(data, name, url, change),
             F::Vcpkg => crate::windows_managers::vcpkg_change(source, data, name, url, change, ""),
             F::Nuget => nuget(
                 if rev.is_none() && source.scope == "User" {

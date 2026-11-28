@@ -280,6 +280,7 @@ pub fn scan_files(c: &Context) -> Vec<Inventory> {
             .iter()
             .filter(|s| {
                 s.editable()
+                    && (s.format != Format::Maven || s.scope != "Project" || s.path.is_file())
                     && (s.path.is_file()
                         || s.scope == "User"
                         || s.path.parent() == Some(c.cwd.as_path()))

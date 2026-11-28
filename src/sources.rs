@@ -56,6 +56,7 @@ impl Source {
                 self.format,
                 Format::AptList
                     | Format::Dnf
+                    | Format::Maven
                     | Format::Deb822
                     | Format::Cargo
                     | Format::Conan

@@ -110,6 +110,13 @@ fn core_registry_write_cycles() -> Result<()> {
         ),
         (Kind::Twine, Format::Twine, "team", "", false),
         (
+            Kind::Maven,
+            Format::Maven,
+            "team",
+            "<project xmlns='http://maven.apache.org/POM/4.0.0'><modelVersion>4.0.0</modelVersion><repositories><repository><id>other</id><url>https://other.example/</url></repository></repositories></project>",
+            false,
+        ),
+        (
             Kind::Dnf,
             Format::Dnf,
             "staging",

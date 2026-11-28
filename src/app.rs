@@ -507,6 +507,8 @@ impl App {
                 let mut note = self.origin();
                 if self.inv().unwrap().manager.kind == Kind::Nuget {
                     note.push_str("\nSaved credentials follow this feed name to the new URL.");
+                } else if self.inv().unwrap().manager.kind == Kind::Maven {
+                    note.push_str("\nMaven associates server credentials with this repository id.");
                 }
                 self.form(
                     "Edit endpoint",
@@ -786,6 +788,9 @@ impl App {
                 Field::new("Baseline Git commit", "", false),
             ];
         }
+        if s.format == Format::Maven && s.scope == "User" {
+            fields.push(Field::new("Mirror of (ids or pattern)", "central", false));
+        }
         fields.push(Field::new("URL", "", false));
         let mut note = self.ctx.short(&s.path);
         if s.format == Format::Nuget {
@@ -1026,6 +1031,17 @@ impl App {
     }
     fn submit(&mut self, p: &Purpose, fields: &[Field]) -> Result<()> {
         match p {
+            Purpose::Add(s, rev) if s.format == Format::Maven && s.scope == "User" => {
+                crate::maven::add_mirror(
+                    s,
+                    *rev,
+                    fields[0].value.trim(),
+                    fields[2].value.trim(),
+                    fields[1].value.trim(),
+                )?;
+                self.refresh();
+                self.message("Maven mirror added");
+            }
             Purpose::NativeAdd(k) => {
                 self.native_change(
                     *k,

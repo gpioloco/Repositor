@@ -58,7 +58,8 @@ NuGet associates credentials and package mappings with a feed name. Editing a fe
 | APT | One-line sources and individual URIs in Deb822 stanzas. Enter a suite and components when adding a source | Yes, one line or an entire Deb822 stanza | APT authentication configuration |
 | DNF/YUM | Create repo sections and edit or remove individual base URLs, metalinks and mirrorlists, including URLs in multi-value lists | Yes, whole repo section | Native credential or TLS configuration |
 | Flatpak | Native source file editor | Yes | Source/provider specific |
-| Maven, Gradle, pacman, Homebrew | Native source file editor and command reference | Source/provider specific | Native credentials or Git |
+| Maven | Add a POM repository or a user settings mirror with its mirrorOf pattern. Edit and remove declared repositories, including profile and plugin endpoints | Profile and policy specific | Maven server credentials |
+| Gradle, pacman, Homebrew | Native source file editor and command reference | Source/provider specific | Native credentials or Git |
 
 **E** opens the actual file when a definition needs signing keys, package mappings, executable build logic or another feature outside the built-in forms. **w** shows commands and configuration locations from inside the application. Platform file permissions apply to each operation.
 

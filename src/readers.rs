@@ -332,52 +332,33 @@ fn ini_rows(f: F, data: &str, out: &mut Vec<Entry>) {
     }
 }
 
-fn xml_rows(f: F, data: &str, out: &mut Vec<Entry>) -> Result<()> {
+fn nuget_rows(data: &str, out: &mut Vec<Entry>) -> Result<()> {
     let doc = roxmltree::Document::parse(data).map_err(|_| anyhow!("Invalid XML"))?;
-    if f == F::Nuget {
-        let disabled: Vec<_> = doc
-            .descendants()
-            .filter(|v| {
-                v.has_tag_name("add")
-                    && v.parent_element().is_some_and(|p| {
-                        p.tag_name()
-                            .name()
-                            .eq_ignore_ascii_case("disabledPackageSources")
-                    })
-                    && v.attribute("value")
-                        .is_some_and(|v| v.eq_ignore_ascii_case("true"))
-            })
-            .filter_map(|v| v.attribute("key"))
-            .collect();
-        for v in doc.descendants().filter(|v| {
+    let disabled: Vec<_> = doc
+        .descendants()
+        .filter(|v| {
             v.has_tag_name("add")
-                && v.parent_element()
-                    .is_some_and(|p| p.tag_name().name().eq_ignore_ascii_case("packageSources"))
-        }) {
-            if let (Some(n), Some(u)) = (v.attribute("key"), v.attribute("value")) {
-                let mut r = Entry::new(n, u);
-                r.enabled = !disabled.iter().any(|s| s.eq_ignore_ascii_case(n));
-                r.editable = true;
-                r.toggle = true;
-                out.push(r);
-            }
-        }
-    } else {
-        for v in doc.descendants().filter(|v| {
-            matches!(
-                v.tag_name().name(),
-                "repository" | "pluginRepository" | "mirror" | "snapshotRepository"
-            )
-        }) {
-            let child = |key| {
-                v.children()
-                    .find(|v| v.has_tag_name(key))
-                    .and_then(|v| v.text())
-                    .map(str::trim)
-            };
-            if let Some(u) = child("url") {
-                row(out, child("id").unwrap_or("Repository"), u, false);
-            }
+                && v.parent_element().is_some_and(|p| {
+                    p.tag_name()
+                        .name()
+                        .eq_ignore_ascii_case("disabledPackageSources")
+                })
+                && v.attribute("value")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+        })
+        .filter_map(|v| v.attribute("key"))
+        .collect();
+    for v in doc.descendants().filter(|v| {
+        v.has_tag_name("add")
+            && v.parent_element()
+                .is_some_and(|p| p.tag_name().name().eq_ignore_ascii_case("packageSources"))
+    }) {
+        if let (Some(n), Some(u)) = (v.attribute("key"), v.attribute("value")) {
+            let mut r = Entry::new(n, u);
+            r.enabled = !disabled.iter().any(|s| s.eq_ignore_ascii_case(n));
+            r.editable = true;
+            r.toggle = true;
+            out.push(r);
         }
     }
     Ok(())
@@ -466,7 +447,8 @@ pub fn parse(c: &Context, kind: Kind, s: &Source, data: &str) -> Result<Vec<Entr
             let d = serde_yaml_ng::from_str(data).map_err(|_| anyhow!("Invalid YAML"))?;
             structured(s.format, &d, &mut out)?;
         }
-        F::Nuget | F::Maven => xml_rows(s.format, data, &mut out)?,
+        F::Nuget => nuget_rows(data, &mut out)?,
+        F::Maven => out = crate::maven::rows(data)?,
         F::AptList | F::Deb822 => crate::apt::rows(s.format, data, &mut out),
         F::Pacman => pacman(
             c,
