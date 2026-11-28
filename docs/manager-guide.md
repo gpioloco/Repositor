@@ -1,9 +1,13 @@
 # Package manager reference
 
-ProjectQ inventories repository definitions for the current user, working directory and supported system locations on Linux. It shows where each definition came from. Two entries with the same name can legitimately belong to different files. A built-in row is a reference endpoint. Overrides, profile activation, priority, replacement, allowlists and client-specific merge rules determine what an actual install uses.
+ProjectQ inventories repository definitions for the current user, working directory and supported system locations on Windows and Linux. It shows where each definition came from. Two entries with the same name can legitimately belong to different files. A built-in row is a reference endpoint. Overrides, profile activation, priority, replacement, allowlists and client-specific merge rules determine what an actual install uses.
 
 | Client | Repository model and implementation reference |
 |---|---|
+| WinGet | The native source export contains one JSON object per source, including its name, argument, type and explicit-search flag. ProjectQ uses the native client for add and remove. Changing a source address requires adding a replacement. [WinGet sources](https://learn.microsoft.com/en-us/windows/package-manager/winget/source) |
+| Chocolatey | Named XML sources in ChocolateyInstall/config/chocolatey.config store the endpoint, disabled flag, priority and optional credentials. ProjectQ preserves other settings. [Chocolatey sources](https://docs.chocolatey.org/en-us/choco/commands/source/) |
+| Scoop | Buckets have Git origins under the Scoop installation. Native bucket commands add and remove checkouts. Updating the origin changes a selected bucket's remote URL. [Scoop buckets](https://github.com/ScoopInstaller/Scoop/wiki/Buckets) |
+| vcpkg | Git registries have a repository, a baseline commit and package patterns. ProjectQ reads standalone and embedded configuration, plus filesystem and artifact locations. [vcpkg configuration](https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-configuration-json) |
 | Cargo | Read named registry indexes and source replacements from Cargo home and ancestor configurations. Sparse indexes have a distinct URL scheme. Credential providers are separate. [Cargo configuration](https://doc.rust-lang.org/cargo/reference/config.html) · [Registry authentication](https://doc.rust-lang.org/cargo/reference/registry-authentication.html) |
 | Conan 2 | Ordered, named remotes have URL, TLS policy, enabled state and potentially package filters. The CLI has native add, update, remove, enable, disable and noninteractive authentication operations. [Conan remote](https://docs.conan.io/2/reference/commands/remote.html) |
 | pip | Read install indexes and find-links across global, user and environment files. A single extra-index-url option can contain several URLs on continuation lines. Environment variables can override file settings. [Configuration](https://pip.pypa.io/en/stable/topics/configuration/) |
@@ -30,3 +34,40 @@ ProjectQ inventories repository definitions for the current user, working direct
 | Flatpak | User and system installations have separate OSTree repositories and remote definitions. A remote can be disabled. [Flatpak reference](https://docs.flatpak.org/en/latest/flatpak-command-reference.html) |
 
 The optional brand glyphs come from the Nerd Fonts glyph map. Ecosystem glyphs stand in for clients without a dedicated brand mark. Plain two-character marks work with standard monospace fonts. [Nerd Fonts glyph map](https://github.com/ryanoasis/nerd-fonts/blob/master/glyphnames.json)
+
+## Operations by source type
+
+| Client or source type | Add, edit, remove in ProjectQ | Temporary disable | Same-URL re-login |
+|---|---|---|---|
+| Conan 2 | Named JSON remotes, retaining order and filters | Yes | Native Conan login |
+| NuGet | XML sources, including project and user configs | Yes, including higher-priority flags | Named source credential, DPAPI on Windows |
+| Docker | Login hosts via the CLI, user or configured system daemon mirrors via JSON | No native per-login switch | Native Docker credential store |
+| Cargo | Named registries | No | Native Cargo credential provider |
+| npm, pnpm, Bun | npmrc registries, pnpm YAML, string-valued Bun registries | No | Registry-scoped npmrc token or Basic credential |
+| Yarn | Modern YAML registry settings, classic npmrc | No | Registry-scoped Yarn or npmrc credential |
+| pip | Primary and extra indexes, including individual URLs in multiline options | No | Host-scoped netrc or an existing inline user-file login |
+| uv, Poetry, Twine | Named indexes, Poetry project/publish repositories, Twine sections | No | uv auth login, Poetry auth.toml, Twine .pypirc |
+| Helm, Conda, RubyGems, Go | Named Helm repositories, Conda channels, gem sources and GOPROXY entries | No | Use the client-specific credential provider |
+| Composer | Named Composer-type entries in repository objects. Use the native editor for arrays and VCS/path types | No | Use Composer authentication |
+| WinGet | Native add/remove. Use a replacement source for a new address | Explicit-only search is a separate WinGet setting | Source/provider specific |
+| Chocolatey | Named XML sources without bound credentials | Yes | Use Chocolatey for credential-bound sources |
+| Scoop, vcpkg | Scoop buckets and Git origins, vcpkg Git registry definitions and editable artifact URLs | No | Git credential provider |
+| APT, DNF/YUM, Flatpak | Native source file editor | Deb822 stanzas, DNF repo sections and Flatpak remotes | Source/provider specific |
+| Maven, Gradle, pacman, Homebrew | Native source file editor and command reference | Source/provider specific | Native credentials or Git |
+
+**E** opens the actual file when a definition needs signing keys, package mappings, executable build logic or another feature outside the built-in forms. **w** shows commands and configuration locations from inside the application. Platform file permissions apply to each operation.
+
+## Authentication details
+
+- **Conan** uses an exact remote name, noninteractive mode, forced identity and strict failure handling for the native check. Conan may refresh its session. Re-login supplies the operator's replacement through the child environment. An authentication plugin or credentials.json can take precedence. [Conan remote auth](https://docs.conan.io/2/reference/commands/remote.html)
+- **NuGet** first checks whether the feed endpoint challenges anonymous reads. The .NET 8.0.2xx SDK or newer can search the protected feed with its configured credentials and providers. Public search and package publishing may have different permissions. A valid read cannot prove that a push API key will work. [Authenticated feeds](https://learn.microsoft.com/en-us/nuget/consume-packages/consuming-packages-authenticated-feeds) · [Package search](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-package-search)
+- **Docker** probes the Registry V2 endpoint. The native login check invokes Docker with closed input and can refresh its stored session. For Docker Hub, an explicitly chosen username and personal access token can also be checked via its access-token API. The form shows the Hub API destination. [Registry API](https://docs.docker.com/reference/api/registry/latest/) · [Docker Hub access tokens](https://docs.docker.com/reference/api/hub/latest/operations/AuthCreateAccessToken/)
+- **npm-compatible clients** can use npm profile for a native authenticated read, or the registry's whoami endpoint with an explicitly supplied credential. Basic auth output from the npm whoami CLI can come from local configuration. Some private registries implement only a subset of the npm APIs. [npm profile](https://docs.npmjs.com/cli/v11/commands/npm-profile/) · [npm whoami](https://docs.npmjs.com/cli/v11/commands/npm-whoami/)
+- **Python** install indexes, publishing targets and credential stores are distinct. A public PyPI simple index cannot validate an upload token. For pip, a netrc entry applies to the same hostname across paths and ports. [pip authentication](https://pip.pypa.io/en/stable/topics/authentication/) · [uv auth CLI](https://docs.astral.sh/uv/concepts/authentication/cli/)
+- **Cargo** uses the selected registry's configured credential provider for login. On registries requiring authenticated sparse-index reads, Cargo uses the raw token as its Authorization header. The public crates.io index accepts anonymous reads. [Cargo login](https://doc.rust-lang.org/cargo/commands/cargo-login.html) · [Cargo registry index](https://doc.rust-lang.org/cargo/reference/registry-index.html)
+
+## Discovery boundaries
+
+The scan inspects executable search paths, native configuration locations, the current project and relevant ancestor directories. It shows definitions from different layers, including built-in references that can be superseded. It does not search every checkout on a drive. Dynamic Gradle code, Maven parent POMs, remote settings and client-specific policy can add effective repositories at runtime.
+
+Docker inventory includes registry hosts named by auths and per-host helper bindings. A default external credential helper can contain additional hosts that are absent from config.json. WinGet enumeration uses the installed client. Files with missing permissions or invalid syntax appear in scan notes under **!**. Unrelated package-manager output and credential values are excluded from errors.
