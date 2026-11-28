@@ -142,35 +142,68 @@ impl Store {
         if to == self.path {
             return Ok(());
         }
-        let old_dir = parent(&self.path)?;
+        let old_path = resolved(&self.path)?;
+        let old_dir = parent(&old_path)?;
         let new_dir = parent(to)?;
         prepare(old_dir)?;
         prepare(new_dir)?;
-        let new_path = new_dir.canonicalize()?.join(to.file_name().unwrap());
-        if resolved(&self.path)? == new_path {
+        let old_dir = old_dir.canonicalize()?;
+        let new_dir = new_dir.canonicalize()?;
+        let new_path = new_dir.join(to.file_name().unwrap());
+        let old_path = old_dir.join(old_path.file_name().unwrap());
+        if old_path == new_path {
             return Ok(());
         }
-        let old_lock = File::open(old_dir)?;
-        old_lock.lock()?;
+        // Acquire directory locks in a stable order for moves between filesystems.
+        let mut dirs = vec![&old_dir, &new_dir];
+        dirs.sort();
+        dirs.dedup();
+        let mut locks = Vec::new();
+        for dir in dirs {
+            let file = File::open(dir)?;
+            file.lock()?;
+            locks.push(file);
+        }
         ensure!(
-            read(&self.path)?.as_deref().map(revision) == self.rev,
+            resolved(&old_path)? == old_path
+                && read(&old_path)?.as_deref().map(revision) == self.rev,
             "Settings changed. Reopen ProjectQ"
         );
-        ensure!(
-            fs::symlink_metadata(&new_path).is_err_and(|e| e.kind() == ErrorKind::NotFound),
-            "Destination already exists"
-        );
+        let alias = match fs::symlink_metadata(&new_path) {
+            Ok(meta) => {
+                ensure!(
+                    meta.is_symlink() && fs::canonicalize(&new_path)? == old_path,
+                    "Destination already exists"
+                );
+                Some(fs::read_link(&new_path)?)
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
         let data = toml::to_string_pretty(&self.settings)?;
-        let link_dir = tempfile::tempdir_in(old_dir)?;
+        let link_dir = tempfile::tempdir_in(&old_dir)?;
         let link = link_dir.path().join("location");
         symlink(&new_path, &link)?;
-        temp(&new_path, &data, true)?.persist_noclobber(&new_path)?;
-        if let Err(e) = fs::rename(link, &self.path) {
-            fs::remove_file(&new_path)?;
+        let file = temp(&new_path, &data, true)?;
+        if alias.is_some() {
+            file.persist(&new_path)?;
+        } else {
+            file.persist_noclobber(&new_path)?;
+        }
+        if let Err(e) = fs::rename(&link, &old_path) {
+            if let Some(original) = alias {
+                let back = tempfile::tempdir_in(&new_dir)?;
+                let rollback = back.path().join("alias");
+                symlink(original, &rollback)?;
+                fs::rename(rollback, &new_path)?;
+            } else {
+                fs::remove_file(&new_path)?;
+            }
             return Err(e.into());
         }
-        File::open(new_dir)?.sync_all()?;
-        old_lock.sync_all()?;
+        for lock in locks {
+            lock.sync_all()?;
+        }
         self.path = new_path;
         self.rev = Some(revision(&data));
         Ok(())
@@ -192,7 +225,7 @@ mod tests {
         })?;
         assert!(stale.save(|s| s.brand_icons = true).is_err());
         s.relocate(&new)?;
-        let mut next = Store::open(old)?;
+        let mut next = Store::open(old.clone())?;
         assert_eq!(next.path, new);
         assert_eq!(next.settings.variables["key"], "example");
         assert_eq!(fs::metadata(&new)?.mode() & 0o777, 0o600);
@@ -200,6 +233,9 @@ mod tests {
         fs::write(&busy, "keep")?;
         assert!(next.relocate(&busy).is_err());
         assert_eq!(fs::read_to_string(busy)?, "keep");
+        next.relocate(&old)?;
+        assert!(fs::symlink_metadata(&old)?.is_file());
+        assert_eq!(Store::open(new)?.path, old);
         Ok(())
     }
 }
