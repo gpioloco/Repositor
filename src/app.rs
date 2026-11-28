@@ -529,7 +529,10 @@ impl App {
             _ => "",
         };
         let mut fields = Vec::new();
-        if s.format != Format::Mirrors {
+        if !matches!(
+            s.format,
+            Format::Mirrors | Format::Go | Format::Conda | Format::Gem
+        ) {
             fields.push(Field::new(edit::name_hint(s.format), name, false));
         }
         fields.push(Field::new("URL", "", false));

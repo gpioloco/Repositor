@@ -59,6 +59,12 @@ impl Source {
                     | Format::Nuget
                     | Format::Mirrors
                     | Format::Bun
+                    | Format::Yarn
+                    | Format::Pnpm
+                    | Format::Conda
+                    | Format::Gem
+                    | Format::Helm
+                    | Format::Go
                     | Format::Composer
             )
     }

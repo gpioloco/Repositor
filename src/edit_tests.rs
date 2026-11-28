@@ -118,6 +118,43 @@ fn core_registry_write_cycles() -> Result<()> {
         (Kind::Poetry, Format::Pyproject, "team", "", false),
         (Kind::Bun, Format::Bun, "@team", "", false),
         (Kind::Composer, Format::Composer, "team", "", false),
+        (
+            Kind::Pnpm,
+            Format::Pnpm,
+            "@team:registry",
+            "preferOffline: false\n",
+            false,
+        ),
+        (
+            Kind::Yarn,
+            Format::Yarn,
+            "@team:registry",
+            "nodeLinker: node-modules\n",
+            false,
+        ),
+        (
+            Kind::Helm,
+            Format::Helm,
+            "team",
+            "apiVersion: v1\nrepositories:\n  - name: public\n    url: https://other.example/\n",
+            false,
+        ),
+        (Kind::Helm, Format::Helm, "team", "", false),
+        (
+            Kind::Conda,
+            Format::Conda,
+            "channel",
+            "channels:\n  - defaults\n",
+            false,
+        ),
+        (Kind::Gem, Format::Gem, "source", "", false),
+        (
+            Kind::Go,
+            Format::Go,
+            "proxy",
+            "GOPROXY=https://other.example|direct\n",
+            false,
+        ),
     ] {
         let data = exercise(k, f, n, d, t)?;
         for marker in [
@@ -128,6 +165,9 @@ fn core_registry_write_cycles() -> Result<()> {
             "_authToken",
             "two.example",
             "explicit",
+            "nodeLinker",
+            "other.example",
+            "preferOffline",
         ] {
             if d.contains(marker) {
                 assert!(data.contains(marker));

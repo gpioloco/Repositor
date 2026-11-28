@@ -9,6 +9,7 @@ mod readers;
 mod sources;
 mod storage;
 mod ui;
+mod yaml;
 
 #[cfg(test)]
 mod edit_tests;

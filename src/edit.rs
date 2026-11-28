@@ -23,7 +23,9 @@ pub fn name_hint(f: F) -> &'static str {
         F::Npm => "registry or @scope:registry",
         F::Pip => "global.extra-index-url",
         F::Bun => "registry or @scope",
-        F::Mirrors => "Assigned automatically",
+        F::Mirrors | F::Gem | F::Conda | F::Go => "Assigned automatically",
+        F::Yarn => "npmRegistryServer or @scope:registry",
+        F::Pnpm => "registry or @scope:registry",
         _ => "Repository name",
     }
 }
@@ -105,6 +107,10 @@ pub fn apply(
             F::Npm | F::Pip | F::Twine | F::Dnf | F::Flatpak => {
                 ini_change(source.format, data, name, url, old, change)
             }
+            F::Yarn | F::Pnpm | F::Helm | F::Conda | F::Gem => {
+                crate::yaml::change(source.format, data, name, url, change)
+            }
+            F::Go => go(data, name, url, change),
             F::Nuget => nuget(data, name, url, old, change),
             F::Deb822 => deb_toggle(data, name, old.unwrap().enabled),
             _ => bail!("This source is read-only"),
@@ -627,4 +633,84 @@ fn nuget(data: &str, name: &str, url: &str, old: Option<&Entry>, ch: &Change) ->
         ),
         _ => xml_set(data, "packageSources", name, Some(url)),
     }
+}
+
+fn go(data: &str, name: &str, url: &str, ch: &Change) -> Result<String> {
+    ensure!(
+        !url.contains([',', '|']),
+        "GOPROXY URLs cannot contain list separators"
+    );
+    let entries = ini::items(data, false);
+    let value = entries
+        .iter()
+        .find(|p| p.key == "GOPROXY")
+        .map(|p| p.value.as_str())
+        .unwrap_or("https://proxy.golang.org,direct");
+    let mut items: Vec<_> = value
+        .split_inclusive([',', '|'])
+        .map(|v| {
+            (
+                v.trim_end_matches([',', '|']).to_owned(),
+                v.chars().last().filter(|c| matches!(c, ',' | '|')),
+            )
+        })
+        .collect();
+    if matches!(ch, Change::Add { .. }) {
+        ensure!(
+            !items
+                .iter()
+                .any(|(s, _)| s.trim_end_matches('/') == url.trim_end_matches('/')),
+            "Proxy already exists"
+        );
+        if items
+            .last()
+            .is_some_and(|(s, _)| matches!(s.as_str(), "direct" | "off"))
+        {
+            let idx = items.len() - 1;
+            items.insert(idx, (url.into(), Some(',')));
+        } else {
+            if let Some(last) = items.last_mut() {
+                last.1 = Some(',');
+            }
+            items.push((url.into(), None));
+        }
+    } else {
+        let idx = name
+            .strip_prefix("proxy#")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|i| *i < items.len())
+            .ok_or_else(|| anyhow!("Missing proxy"))?;
+        if matches!(ch, Change::Remove) {
+            items.remove(idx);
+            if let Some(last) = items.last_mut() {
+                last.1 = None;
+            }
+        } else {
+            items[idx].0 = url.into();
+        }
+    }
+    let result: String = items
+        .into_iter()
+        .map(|(mut s, sep)| {
+            if let Some(c) = sep {
+                s.push(c);
+            }
+            s
+        })
+        .collect();
+    // go env -w uses KEY=value with no spaces.
+    let line = format!("GOPROXY={result}\n");
+    let mut out = data.to_owned();
+    if let Some(item) = entries.iter().find(|p| p.key == "GOPROXY") {
+        out.replace_range(
+            item.range.clone(),
+            if result.is_empty() { "" } else { &line },
+        );
+    } else {
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&line);
+    }
+    Ok(out)
 }

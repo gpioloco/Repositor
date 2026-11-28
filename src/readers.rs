@@ -161,15 +161,30 @@ fn structured(f: F, d: &V, out: &mut Vec<Entry>) -> Result<()> {
                 }
             }
         }
-        F::Helm => array_rows(out, &d["repositories"], "url", false),
+        F::Helm => {
+            for repo in d["repositories"].as_array().into_iter().flatten() {
+                if let (Some(n), Some(u)) = (repo["name"].as_str(), repo["url"].as_str()) {
+                    let bound = ["username", "password", "certFile", "keyFile"]
+                        .iter()
+                        .any(|k| repo[*k].as_str().is_some_and(|v| !v.is_empty()));
+                    row(out, n, u, !bound);
+                }
+            }
+        }
         F::Gem => {
-            for u in strings(&d[":sources"]).chain(strings(&d["sources"])) {
-                row(out, "Gem source", u, false);
+            for (i, u) in strings(&d[":sources"])
+                .chain(strings(&d["sources"]))
+                .enumerate()
+            {
+                let mut r = Entry::new("Gem source", u);
+                r.key = format!("source#{i}");
+                r.editable = true;
+                out.push(r);
             }
         }
         F::Conda => {
             for key in ["channels", "default_channels"] {
-                for n in strings(&d[key]) {
+                for (i, n) in strings(&d[key]).enumerate() {
                     let alias = d["channel_alias"]
                         .as_str()
                         .unwrap_or("https://conda.anaconda.org");
@@ -179,7 +194,11 @@ fn structured(f: F, d: &V, out: &mut Vec<Entry>) -> Result<()> {
                     } else {
                         format!("{}/{n}", alias.trim_end_matches('/'))
                     };
-                    row(out, key, &u, false);
+                    let mut r = Entry::new(key, &u);
+                    r.key = format!("{key}#{i}");
+                    r.editable =
+                        key == "channels" && !matches!(n, "defaults" | "nodefaults" | "local");
+                    out.push(r);
                 }
             }
             for (n, u) in d["custom_channels"].as_object().into_iter().flatten() {
@@ -195,13 +214,25 @@ fn structured(f: F, d: &V, out: &mut Vec<Entry>) -> Result<()> {
                 "npmAuditRegistry",
             ] {
                 if let Some(u) = d[key].as_str() {
-                    row(out, key, u, false);
+                    row(out, key, u, true);
                 }
             }
             for (n, v) in d["npmScopes"].as_object().into_iter().flatten() {
                 for key in ["npmRegistryServer", "npmPublishRegistry"] {
                     if let Some(u) = v[key].as_str() {
-                        row(out, &format!("@{n} · {key}"), u, false);
+                        row(
+                            out,
+                            &format!(
+                                "@{n}:{}",
+                                if key == "npmPublishRegistry" {
+                                    "publish"
+                                } else {
+                                    "registry"
+                                }
+                            ),
+                            u,
+                            true,
+                        );
                     }
                 }
             }
@@ -218,12 +249,12 @@ fn structured(f: F, d: &V, out: &mut Vec<Entry>) -> Result<()> {
             for (key, v) in d.as_object().into_iter().flatten() {
                 if key == "registry" || key.ends_with(":registry") {
                     if let Some(u) = v.as_str() {
-                        row(out, key, u, false);
+                        row(out, key, u, true);
                     }
                 } else if key == "registries" {
                     for (n, v) in v.as_object().into_iter().flatten() {
                         if let Some(u) = v.as_str() {
-                            row(out, n, u, false);
+                            row(out, &format!("registries.{n}"), u, true);
                         }
                     }
                 }
@@ -259,8 +290,11 @@ fn ini_rows(f: F, data: &str, out: &mut Vec<Entry>) {
             }
             F::Twine if k == "repository" => row(out, n, v, true),
             F::Go if k == "GOPROXY" => {
-                for u in v.split([',', '|']) {
-                    row(out, k, u, false);
+                for (i, u) in v.split([',', '|']).enumerate() {
+                    let mut r = Entry::new(k, u);
+                    r.key = format!("proxy#{i}");
+                    r.editable = !matches!(u, "direct" | "off" | "noproxy");
+                    out.push(r);
                 }
             }
             F::Brew if n == "remote \"origin\"" && k == "url" => row(out, "Tap origin", v, false),
