@@ -259,7 +259,7 @@ pub fn sources(c: &Context, kind: Kind) -> Vec<Source> {
         }
         Kind::Nuget => {
             add(F::Nuget, h.join(".nuget/NuGet/NuGet.Config"), "User");
-            add(F::Nuget, x.join("NuGet/NuGet.Config"), "User");
+            add(F::Nuget, x.join("NuGet/NuGet.Config"), "Mono user");
             for a in p.ancestors() {
                 for n in ["NuGet.Config", "nuget.config", "NuGet.config"] {
                     if a.join(n).is_file() {

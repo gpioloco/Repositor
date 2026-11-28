@@ -98,6 +98,8 @@ pub struct Remote {
     pub source: Option<Source>,
     pub scope: &'static str,
     pub rev: u64,
+    pub toggle_target: Option<(Source, u64)>,
+    pub annotation: Option<String>,
 }
 
 pub struct Inventory {
@@ -179,6 +181,8 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
                         source: Some(s.clone()),
                         scope: s.scope,
                         rev,
+                        toggle_target: None,
+                        annotation: None,
                     });
                 }
                 Ok(())
@@ -186,6 +190,9 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
             if let Err(err) = result {
                 notices.push(format!("{} · {}", c.short(&s.path), err));
             }
+        }
+        if manager.kind == Kind::Nuget {
+            crate::nuget::layer(&files, &mut remotes);
         }
         let specific = remotes.iter().any(|r| {
             r.source
@@ -201,6 +208,8 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
                 source: None,
                 scope,
                 rev: 0,
+                toggle_target: None,
+                annotation: None,
             });
         };
         let envs: &[&str] = match manager.kind {
@@ -228,6 +237,9 @@ pub fn scan(c: &Context) -> Vec<Inventory> {
                     add(key, part, "Environment");
                 }
             }
+        }
+        if manager.kind == Kind::Conan && !files.iter().any(|s| s.path.is_file()) {
+            add("conancenter", "https://center2.conan.io", "Built-in");
         }
         if let Some((n, u)) = implicit(manager.kind) {
             add(n, u, "Built-in");

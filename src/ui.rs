@@ -410,19 +410,12 @@ fn endpoint(f: &mut Frame, area: Rect, app: &App, wide: bool) {
     let mut fields = vec![
         Line::raw(""),
         Line::styled(clean(&r.entry.name), bold(ACCENT)),
-        Line::styled(
-            if r.entry.enabled {
-                "Enabled"
-            } else {
-                "Disabled"
-            },
-            ink(MUTED),
-        ),
+        Line::styled(app.row_state(), ink(MUTED)),
         Line::raw(""),
     ];
     for (label, val) in [
         ("Endpoint", r.entry.url.clone()),
-        ("Source", app.origin()),
+        ("Source", app.source_detail()),
         (
             "Reachability",
             output

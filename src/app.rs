@@ -478,6 +478,30 @@ impl App {
             })
             .unwrap_or_default()
     }
+    pub fn row_state(&self) -> &'static str {
+        let Some(r) = self.row() else {
+            return "";
+        };
+        if r.scope == "Built-in" {
+            "Built-in reference"
+        } else if !r.entry.enabled && !r.entry.toggle {
+            "Inactive definition"
+        } else if !r.entry.enabled {
+            "Disabled"
+        } else if r.entry.toggle {
+            "Enabled"
+        } else {
+            "Configured"
+        }
+    }
+    pub fn source_detail(&self) -> String {
+        let mut text = self.origin();
+        if let Some(note) = self.row().and_then(|r| r.annotation.as_ref()) {
+            text.push_str(" · ");
+            text.push_str(note);
+        }
+        text
+    }
     pub fn detail(&self) -> String {
         let Some(r) = self.row() else {
             return "No configured repositories".into();
@@ -494,14 +518,10 @@ impl App {
         format!(
             "{}\n{}\n\nEndpoint\n{}\n\nSource · {}\n{}\n\nReachability\n{}\n\nCredential\n{}{}",
             r.entry.name,
-            if r.entry.enabled {
-                "Enabled"
-            } else {
-                "Disabled"
-            },
+            self.row_state(),
             r.entry.url,
             r.scope,
-            self.origin(),
+            self.source_detail(),
             reach,
             auth,
             if r.entry.protected {
@@ -649,6 +669,21 @@ impl App {
             .source
             .as_ref()
             .ok_or_else(|| anyhow!("Built-in and environment entries are read-only"))?;
+        if matches!(ch, Change::Toggle)
+            && let Some((target, rev)) = &r.toggle_target
+        {
+            ensure!(
+                inventory::read(&s.path)?
+                    .as_deref()
+                    .map(inventory::revision)
+                    == Some(r.rev),
+                "Feed definition changed. Refresh first"
+            );
+            edit::nuget_flag(target, *rev, &r.entry.key, !r.entry.enabled)?;
+            self.refresh();
+            self.message("NuGet enabled flag saved");
+            return Ok(());
+        }
         edit::apply(
             &self.ctx,
             self.inv().unwrap().manager.kind,

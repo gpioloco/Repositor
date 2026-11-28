@@ -189,3 +189,54 @@ fn nuget_xml_preserves_extra_attributes_and_handles_empty_sections() -> Result<(
     assert!(roxmltree::Document::parse(&data).is_ok());
     Ok(())
 }
+
+#[test]
+fn nuget_inherited_flags_and_clear_follow_directory_order() -> Result<()> {
+    let (_d, c) = crate::demo::create()?;
+    let project = c.cwd.join("nuget.config");
+    fs::write(
+        &project,
+        r#"<configuration><disabledPackageSources><clear/><add key="Engineering" value="true"/></disabledPackageSources></configuration>"#,
+    )?;
+    let records = crate::inventory::scan(&c);
+    let i = records
+        .iter()
+        .find(|i| i.manager.kind == Kind::Nuget)
+        .unwrap();
+    let eng = i
+        .remotes
+        .iter()
+        .find(|r| r.entry.name == "Engineering")
+        .unwrap();
+    assert!(!eng.entry.enabled);
+    let (origin, rev) = eng.toggle_target.as_ref().unwrap();
+    assert_eq!(origin.path, project);
+    crate::edit::nuget_flag(origin, *rev, "Engineering", true)?;
+    let records = crate::inventory::scan(&c);
+    let i = records
+        .iter()
+        .find(|i| i.manager.kind == Kind::Nuget)
+        .unwrap();
+    assert!(
+        i.remotes
+            .iter()
+            .filter(|r| r.scope == "User")
+            .all(|r| r.entry.enabled)
+    );
+    fs::write(
+        &project,
+        r#"<configuration><packageSources><clear/><add key="Local" value="https://one.example/" /></packageSources></configuration>"#,
+    )?;
+    let records = crate::inventory::scan(&c);
+    let i = records
+        .iter()
+        .find(|i| i.manager.kind == Kind::Nuget)
+        .unwrap();
+    assert!(
+        i.remotes
+            .iter()
+            .filter(|r| r.scope == "User")
+            .all(|r| !r.entry.enabled && !r.entry.toggle)
+    );
+    Ok(())
+}

@@ -6,6 +6,7 @@ mod docker;
 mod edit;
 mod ini;
 mod inventory;
+mod nuget;
 mod readers;
 mod sources;
 mod storage;

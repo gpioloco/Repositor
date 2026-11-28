@@ -241,7 +241,9 @@ fn toml_change(
 }
 
 fn json_change(f: F, data: &str, name: &str, url: &str, ch: &Change) -> Result<String> {
-    let mut d: V = if data.is_empty() {
+    let mut d: V = if data.is_empty() && f == F::Conan {
+        json!({"remotes":[{"name":"conancenter","url":"https://center2.conan.io","verify_ssl":true}]})
+    } else if data.is_empty() {
         json!({})
     } else {
         serde_json::from_str(data).map_err(|_| anyhow!("Invalid JSON"))?
@@ -305,6 +307,10 @@ fn json_change(f: F, data: &str, name: &str, url: &str, ch: &Change) -> Result<S
                 }
             }
         } else if matches!(ch, Change::Add { .. }) {
+            ensure!(
+                !arr.iter().any(|v| v["name"] == name),
+                "Remote already exists"
+            );
             arr.push(json!({"name":name,"url":url,"verify_ssl":true}));
         } else {
             let idx = arr
@@ -585,6 +591,18 @@ fn xml_set(data: &str, section: &str, key: &str, val: Option<&str>) -> Result<St
         out.insert_str(range.start + idx, &insert);
     }
     Ok(out)
+}
+
+pub fn nuget_flag(s: &Source, rev: u64, name: &str, enabled: bool) -> Result<()> {
+    storage::update(&s.path, Some(rev), false, |d| {
+        xml_set(
+            d,
+            "disabledPackageSources",
+            name,
+            Some(if enabled { "false" } else { "true" }),
+        )
+    })?;
+    Ok(())
 }
 
 fn nuget(data: &str, name: &str, url: &str, old: Option<&Entry>, ch: &Change) -> Result<String> {
