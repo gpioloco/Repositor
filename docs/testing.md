@@ -6,7 +6,7 @@ Run `cargo test --locked` for disposable configuration fixtures, credential rota
 
 The Windows build uses native Windows file access control and DPAPI. The GitHub Actions workflow runs formatting, Clippy, tests and a release build on hosted Windows and Ubuntu runners when Actions is available for the repository. It can also be started from the Actions tab.
 
-During initial development the x64 Windows executable was cross-compiled using LLVM-MinGW. The Windows test binary ran under Wine on Linux. This covered native Windows code paths, including ACL writes, NuGet DPAPI encryption, settings moves without symlink privileges, case-insensitive NuGet filenames and Windows configuration discovery. Interactive Windows Terminal behavior and enterprise credential providers still benefit from testing on your Windows installation.
+The x64 Windows executable was cross-compiled using LLVM-MinGW. All 15 tests passed on Linux and in the Windows test binary under Wine 11.20. This covered Windows ACL writes, NuGet DPAPI encryption, settings moves without symlink privileges, case-insensitive NuGet filenames, folder-feed paths and Windows configuration discovery. Interactive Windows Terminal behavior and enterprise credential providers still need verification on native Windows.
 
 ## Linux terminal and native clients
 

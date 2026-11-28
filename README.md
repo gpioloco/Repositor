@@ -6,6 +6,8 @@ Inspect package registries, check access, and replace expired credentials from o
 
 ## Run
 
+With a packaged build, extract the archive and open a terminal in the extracted directory. Run `.\projectq.exe` on Windows or `./projectq` on Linux. Add `--demo` to try repository edits and the settings panel with disposable data.
+
 From a checkout, use a Rust 1.91 or newer toolchain.
 
 ```sh
@@ -35,6 +37,8 @@ The demo uses temporary files and keeps network checks offline. Edits disappear 
 ![Conan repository screen with reachability, credential state and native command reference](docs/screenshots/conan.png)
 
 For example, open **NuGet**, select an engineering feed and press **L**. Enter the new username and token. ProjectQ preserves the source URL and package mappings. On Windows it writes a NuGet-compatible, current-user DPAPI password. On Linux the form identifies the private plaintext credential file. **v → NuGet feed read** checks a protected feed through the .NET SDK.
+
+On a narrow terminal, the wiki stays below the list. Press **Enter** for the selected endpoint and its check results. [NuGet at 48 columns](docs/screenshots/nuget-narrow.png)
 
 For **Docker**, use **a → Registry login** to add a host, **L** to rotate its login and **d** to log out. ProjectQ passes the token to Docker through standard input. Daemon mirrors have their own add/edit/remove operations. Apply mirror changes to the relevant Docker daemon before testing pulls.
 
