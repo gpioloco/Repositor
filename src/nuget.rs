@@ -200,12 +200,12 @@ fn encoded_name(name: &str) -> String {
     }
     out
 }
-pub fn has_credentials(data: &str, name: &str) -> anyhow::Result<bool> {
+pub fn defines_credential_layer(data: &str, name: &str) -> anyhow::Result<bool> {
     let xml =
         roxmltree::Document::parse(data).map_err(|_| anyhow::anyhow!("Invalid NuGet config"))?;
     let encoded = encoded_name(name);
     Ok(xml.descendants().any(|n| {
-        n.tag_name().name().eq_ignore_ascii_case(&encoded)
+        (n.has_tag_name("clear") || n.tag_name().name().eq_ignore_ascii_case(&encoded))
             && n.parent_element().is_some_and(|p| {
                 p.tag_name()
                     .name()

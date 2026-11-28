@@ -39,6 +39,8 @@ NuGet associates credentials and package mappings with a feed name. Editing a fe
 
 NuGet also accepts local folders, relative paths and Windows network shares. For example, add a feed named **Offline** with the path `C:\Build Cache\NuGet` or `\\fileserver\packages`. **c** checks directory access with the current OS account. Relative paths resolve from the configuration file that defines the feed.
 
+Re-login updates the closest project configuration that defines the named credential or clears inherited credentials. Otherwise it writes to the user file. A source opened through the alternate Mono config uses that file. The re-login form calls out a matching NuGet environment credential when present.
+
 ## Operations by source type
 
 | Client or source type | Add, edit, remove in ProjectQ | Temporary disable | Same-URL re-login |

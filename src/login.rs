@@ -147,15 +147,20 @@ impl Login {
                 if r.scope == "Built-in" {
                     name = "nuget.org".into();
                 }
-                // NuGet matches credentials by source name. Keep an existing project-level
-                // credential in its original file, otherwise use the user configuration.
                 let mut target = user(Format::Nuget);
-                if let Some(s) = &r.source
-                    && s.scope == "Project"
-                    && let Some(data) = read(&s.path)?
-                    && crate::nuget::has_credentials(&data, &name)?
-                {
+                if let Some(s) = r.source.as_ref().filter(|s| s.scope == "Mono user") {
                     target = Some(s.path.clone());
+                } else {
+                    // Project configs arrive nearest first. A credential can live in a
+                    // different layer from the feed, and a clear can hide user credentials.
+                    for s in files.iter().filter(|s| s.scope == "Project") {
+                        if let Some(data) = read(&s.path)?
+                            && crate::nuget::defines_credential_layer(&data, &name)?
+                        {
+                            target = Some(s.path.clone());
+                            break;
+                        }
+                    }
                 }
                 (
                     Backend::Nuget,
@@ -222,7 +227,7 @@ impl Login {
         } else {
             None
         };
-        let note = format!(
+        let mut note = format!(
             "{}\n{}{}",
             r.entry.url,
             scope,
@@ -230,6 +235,13 @@ impl Login {
                 .map(|p| format!(" · {}", c.short(p)))
                 .unwrap_or_default()
         );
+        if k == Kind::Nuget
+            && !c.demo
+            && !name.contains('=')
+            && std::env::var_os(format!("NuGetPackageSourceCredentials_{name}")).is_some()
+        {
+            note.push_str("\nAn environment credential takes priority over this file.");
+        }
         Ok(Self {
             backend,
             remote: r.clone(),
@@ -753,6 +765,37 @@ mod tests {
                 assert!(text.contains("@engineering:registry="));
             }
         }
+        let parent = c.cwd.parent().unwrap().join("NuGet.Config");
+        fs::write(
+            &parent,
+            "<configuration><packageSourceCredentials><Engineering><add key='Username' value='old'/></Engineering></packageSourceCredentials></configuration>",
+        )?;
+        let project = c.cwd.join("NuGet.Config");
+        fs::write(
+            &project,
+            "<configuration><packageSources><add key='Engineering' value='https://nested.example/index.json'/></packageSources></configuration>",
+        )?;
+        let records = crate::inventory::scan(&c);
+        let remote = records
+            .iter()
+            .find(|i| i.manager.kind == Kind::Nuget)
+            .unwrap()
+            .remotes
+            .iter()
+            .find(|r| r.entry.url.contains("nested.example"))
+            .unwrap();
+        assert_eq!(
+            Login::plan(&c, Kind::Nuget, remote)?.file.as_ref(),
+            Some(&parent)
+        );
+        fs::write(
+            &project,
+            "<configuration><packageSourceCredentials><clear/></packageSourceCredentials></configuration>",
+        )?;
+        assert_eq!(
+            Login::plan(&c, Kind::Nuget, remote)?.file.as_ref(),
+            Some(&project)
+        );
         Ok(())
     }
     #[test]
