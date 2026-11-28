@@ -1,4 +1,5 @@
 mod catalog;
+mod check;
 mod edit;
 mod ini;
 mod inventory;
