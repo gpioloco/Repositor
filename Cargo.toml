@@ -1,0 +1,21 @@
+[package]
+name = "projectq"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "A terminal workbench for package registries"
+
+[dependencies]
+anyhow = "1"
+crossterm = "0.29"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+toml_edit = "0.25"
+roxmltree = "0.21"
+tempfile = "3"
+url = "2"
+ureq = { version = "3", features = ["platform-verifier"] }
+base64 = "0.22"
+wait-timeout = "0.2"
