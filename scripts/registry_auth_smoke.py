@@ -1,14 +1,17 @@
-"""Exercise same-URL re-login against a private, disposable NuGet V3 feed."""
+"""Exercise same-URL re-login against private NuGet V3 and Docker V2 fixtures."""
 import base64
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import shutil
+from socketserver import UnixStreamServer
 import ssl
 import subprocess
 import tempfile
 from threading import Thread
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from screenshots import ROOT, Terminal
 
@@ -20,6 +23,7 @@ def private_feed(directory):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
             "-subj", "/CN=ProjectQ Test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign",
             "-keyout", "ca.key", "-out", "ca.pem")
     openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost",
             "-keyout", "server.key", "-out", "server.csr")
@@ -38,9 +42,13 @@ def private_feed(directory):
             if self.headers.get("Authorization") != accepted:
                 self.send_response(401)
                 self.send_header("WWW-Authenticate", 'Basic realm="fixture"')
+                self.send_header("Docker-Distribution-API-Version", "registry/2.0")
                 self.end_headers()
                 return
-            if self.path == "/v3/index.json":
+            if self.path == "/v2/":
+                queries.append(self.path)
+                body = {}
+            elif self.path == "/v3/index.json":
                 body = {"version": "3.0.0", "resources": [
                     {"@id": base + "/query", "@type": kind} for kind in
                     ("SearchQueryService", "SearchQueryService/3.0.0-beta",
@@ -54,6 +62,7 @@ def private_feed(directory):
             payload = json.dumps(body).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Docker-Distribution-API-Version", "registry/2.0")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -72,7 +81,7 @@ def private_feed(directory):
             thread.join()
 
 
-def main():
+def nuget():
     with tempfile.TemporaryDirectory() as tmp, private_feed(Path(tmp)) as (url, cert, queries):
         home = Path(tmp) / "home"
         project = home / "work"
@@ -121,5 +130,89 @@ def main():
     print("NuGet rejected a retired token and accepted a replacement for the same feed")
 
 
+@contextmanager
+def docker_engine(socket, registry, cert):
+    # The saved-login Docker command delegates /auth to the engine. Give the CLI
+    # an isolated Unix socket that forwards only this operation to our fixture.
+    class Engine(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_HEAD(self):
+            self.send_response(200)
+            self.send_header("API-Version", "1.52")
+            self.end_headers()
+
+        def do_POST(self):
+            if not self.path.endswith("/auth"):
+                self.send_error(404)
+                return
+            login = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert login["serveraddress"] == registry
+            pair = (login["username"] + ":" + login["password"]).encode()
+            req = Request(f"https://{registry}/v2/", headers={
+                "Authorization": "Basic " + base64.b64encode(pair).decode()})
+            try:
+                with urlopen(req, context=ssl.create_default_context(cafile=cert), timeout=3):
+                    status, response = 200, {"Status": "Login Succeeded"}
+            except HTTPError as err:
+                status, response = err.code, {"message": "fixture rejected the login"}
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(response).encode())
+
+    with UnixStreamServer(str(socket), Engine) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def docker():
+    with (tempfile.TemporaryDirectory() as tmp, private_feed(Path(tmp)) as (url, cert, queries),
+          docker_engine(Path(tmp) / "engine.sock", url.split("/")[2], cert)):
+        home = Path(tmp) / "home"
+        config = home / ".docker/config.json"
+        config.parent.mkdir(parents=True)
+        host = url.split("/")[2]
+        expired = base64.b64encode(b"fixture-user:expired").decode()
+        config.write_text(json.dumps({"auths": {host: {"auth": expired}}}))
+        bins = Path(tmp) / "bin"
+        bins.mkdir()
+        client = shutil.which("docker")
+        if not client:
+            raise SystemExit("The Docker CLI is required")
+        (bins / "docker").symlink_to(client)
+        env = dict(HOME=str(home), PATH=str(bins), XDG_CONFIG_HOME=str(home / ".config"),
+                   SSL_CERT_FILE=str(cert), DOCKER_CONFIG=str(config.parent),
+                   DOCKER_HOST=f"unix://{tmp}/engine.sock")
+        names = [line.split("  (")[0] for line in subprocess.check_output(
+            [ROOT / "target/debug/projectq", "--list"], env=env, cwd=home, text=True,
+        ).splitlines() if line and not line.startswith(" ")]
+        t = Terminal(112, 29, args=(), env=env, cwd=home)
+        try:
+            t.expect("Package managers")
+            t.keys("j" * names.index("Docker") + "l", host)
+            t.keys("c", "access restricted (401)")
+            t.keys("v\r\r", "Client could not verify")
+            assert not queries
+            t.keys("L", "Re-login")
+            t.keys("fixture-user\treplacement\r", "Docker login saved")
+            before = len(queries)
+            t.keys("v\r\r", "Docker confirmed login")
+            assert len(queries) > before
+            t.keys("d", "Log out")
+            t.keys("y", "Docker logout completed")
+            assert host not in json.loads(config.read_text()).get("auths", {})
+        finally:
+            t.close()
+    print("Docker replaced, verified and removed a saved login with the native client")
+
+
 if __name__ == "__main__":
-    main()
+    nuget()
+    docker()
