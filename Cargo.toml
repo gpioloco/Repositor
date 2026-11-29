@@ -5,6 +5,20 @@ edition = "2024"
 rust-version = "1.91"
 description = "A terminal workbench for package registries"
 
+[workspace]
+members = ["tools/installer"]
+default-members = ["."]
+resolver = "3"
+
+[package.metadata.packager]
+product-name = "ProjectQ"
+identifier = "io.github.gpioloco.projectq"
+publisher = "ProjectQ"
+formats = ["nsis"]
+
+[package.metadata.packager.nsis]
+installMode = "currentUser"
+
 [dependencies]
 anyhow = "1"
 crossterm = "0.29"
