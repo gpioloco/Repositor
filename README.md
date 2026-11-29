@@ -6,23 +6,23 @@ Inspect package registries, check access, and replace expired credentials from o
 
 ## Run
 
-On Windows x64, run `repositor_0.1.0_x64-setup.exe` and launch **Repositor** from the Start menu. From a project directory, PowerShell can launch the default installation with `& "$env:LOCALAPPDATA\Repositor\repositor.exe"`. Setup runs for the current user and lets you choose a different folder.
+On Windows x64, run `repositor_0.1.0_x64-setup.exe`. Close and reopen your terminal, then type **`rrr`** from any directory. Setup adds the installation folder to your user PATH, including when you choose a custom folder. You can also launch **Repositor** from the Start menu. If you installed an earlier build, rerun the updated installer to add the command.
 
-With a packaged build, extract the archive and open a terminal in the extracted directory. Run `.\repositor.exe` on Windows or `./repositor` on Linux. Add `--demo` to try repository edits and the settings panel with disposable data.
+For a portable build, extract the archive and run `.\rrr.exe` on Windows or `./rrr` on Linux. For a system-wide Linux install from the extracted directory, run `sudo install -m 0755 rrr repositor /usr/local/bin/`. Both commands open the same TUI in your current directory.
 
 From a checkout, use a Rust 1.91 or newer toolchain.
 
 ```sh
 cargo install --path . --locked
-repositor
+rrr
 ```
 
-Open it from your project directory to include project-level configuration. On Windows, run `repositor.exe` in Windows Terminal or PowerShell. For a local build, use `cargo run --locked`. Brand icons use a Nerd Font. Choose **Settings → Icon style** for plain marks.
+Cargo installs both commands in its `bin` directory. With that directory on PATH, run `rrr` from your project to include project-level configuration. For a local build, use `cargo run --locked`. Brand icons use a Nerd Font. Choose **Settings → Icon style** for plain marks.
 
 ```sh
-repositor --demo
-repositor --list
-repositor --config "C:\Tools\Repositor\settings.toml"
+rrr --demo
+rrr --list
+rrr --config "C:\Tools\Repositor\settings.toml"
 ```
 
 The demo uses temporary files and keeps network checks offline. Edits disappear when you quit. `--list` prints the inventory for use in a regular console. Piped output uses that format automatically.
@@ -43,6 +43,7 @@ The command builds the locked release binary and packages it with NSIS. The pack
 | Installer build output | `target\x86_64-pc-windows-msvc\release\repositor_0.1.0_x64-setup.exe` |
 | Executable used as the payload | `target\x86_64-pc-windows-msvc\release\repositor.exe` |
 | Default Setup installation | `%LOCALAPPDATA%\Repositor\repositor.exe` |
+| Short command | `rrr.exe` in the same installation folder |
 | Uninstaller | `uninstall.exe` in the selected installation folder, also registered in **Installed apps** |
 | Default settings | `%APPDATA%\repositor\settings.toml` |
 

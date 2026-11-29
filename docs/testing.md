@@ -8,6 +8,8 @@ The installer smoke test runs in a disposable Windows user profile. It installs 
 
 The x64 setup executable passed this test under Wine 11.20 from both the default Cargo target directory and a redirected target directory containing spaces.
 
+The installer test runs `rrr --version` and `rrr --list` through a command prompt in an unrelated project. The shell uses the persisted machine and user PATH, and the inventory must include that project's NuGet feed. The test covers a missing user PATH, an existing entry expressed as `%LOCALAPPDATA%`, a PATH longer than 1,024 characters, and a user edit made between install and uninstall.
+
 ```powershell
 cargo installer
 $release = "target\x86_64-pc-windows-msvc\release"
