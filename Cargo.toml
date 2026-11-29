@@ -20,6 +20,7 @@ formats = ["nsis"]
 
 [package.metadata.packager.nsis]
 installMode = "currentUser"
+preinstall-section = '!include "$%REPOSITOR_NSIS_HOOKS%"'
 
 [dependencies]
 anyhow = "1"

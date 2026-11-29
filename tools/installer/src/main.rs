@@ -1,13 +1,23 @@
+#[cfg(windows)]
+mod user_path;
+
 use std::{
     env,
     path::Path,
-    process::{Command, ExitCode},
+    process::{Command, ExitCode, Stdio},
 };
 
 const USAGE: &str = "cargo installer [--target <x64 Windows triple>]";
 
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args().skip(1).collect();
+    #[cfg(windows)]
+    if let [action, directory] = args.as_slice()
+        && matches!(action.as_str(), "--add-user-path" | "--remove-user-path")
+    {
+        return user_path::update(directory, action == "--add-user-path")
+            .map_err(|e| format!("Could not update the user PATH: {e}"));
+    }
     let target = match args.as_slice() {
         [] => "x86_64-pc-windows-msvc",
         [arg] if arg == "--help" || arg == "-h" => {
@@ -29,36 +39,56 @@ fn run() -> Result<(), String> {
     };
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    // cargo-packager reads Cargo's target_directory from metadata. Passing the
-    // same explicit triple and profile gives both commands the same binary path.
-    for args in [
-        &[
+    let build = Command::new(&cargo)
+        .current_dir(&root)
+        .args([
             "build",
             "--locked",
             "--release",
             "--package",
             "repositor",
+            "--package",
+            "repositor-installer",
             "--bins",
             "--target",
             target,
-        ][..],
-        &[
+            "--message-format=json-render-diagnostics",
+        ])
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("Could not start cargo build: {e}"))?;
+    if !build.status.success() {
+        return Err(format!("cargo build exited with {}", build.status));
+    }
+    // Cargo reports the actual path even when its target directory is redirected.
+    let helper = build
+        .stdout
+        .split(|&b| b == b'\n')
+        .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
+        .find(|msg| {
+            msg["reason"] == "compiler-artifact" && msg["target"]["name"] == "repositor-installer"
+        })
+        .and_then(|msg| msg["executable"].as_str().map(str::to_owned))
+        .ok_or("Cargo did not report the Windows installer helper")?;
+    let status = Command::new(&cargo)
+        .current_dir(&root)
+        .env("REPOSITOR_PATH_HELPER", helper)
+        .env(
+            "REPOSITOR_NSIS_HOOKS",
+            root.join("tools/installer/user-path.nsh"),
+        )
+        .args([
             "packager",
             "--release",
             "--formats",
             "nsis",
             "--target",
             target,
-        ],
-    ] {
-        let status = Command::new(&cargo)
-            .current_dir(&root)
-            .args(args)
-            .status()
-            .map_err(|e| format!("Could not start cargo {}: {e}", args[0]))?;
-        if !status.success() {
-            return Err(format!("cargo {} exited with {status}", args[0]));
-        }
+        ])
+        .status()
+        .map_err(|e| format!("Could not start cargo packager: {e}"))?;
+    if !status.success() {
+        return Err(format!("cargo packager exited with {status}"));
     }
     Ok(())
 }
