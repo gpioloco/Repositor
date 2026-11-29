@@ -6,6 +6,8 @@ Inspect package registries, check access, and replace expired credentials from o
 
 ## Run
 
+On Windows x64, run `projectq_0.1.0_x64-setup.exe` and launch **ProjectQ** from the Start menu. From a project directory, PowerShell can launch the default installation with `& "$env:LOCALAPPDATA\ProjectQ\projectq.exe"`. Setup runs for the current user and lets you choose a different folder.
+
 With a packaged build, extract the archive and open a terminal in the extracted directory. Run `.\projectq.exe` on Windows or `./projectq` on Linux. Add `--demo` to try repository edits and the settings panel with disposable data.
 
 From a checkout, use a Rust 1.91 or newer toolchain.
@@ -24,6 +26,27 @@ projectq --config "C:\Tools\ProjectQ\settings.toml"
 ```
 
 The demo uses temporary files and keeps network checks offline. Edits disappear when you quit. `--list` prints the inventory for use in a regular console. Piped output uses that format automatically.
+
+### Build a Windows installer
+
+From the checkout on Windows with the x64 MSVC Rust toolchain and Visual Studio C++ build tools installed, run the first command once. Run the second whenever you want a new installer.
+
+```powershell
+cargo install cargo-packager --version 0.11.8 --locked
+cargo installer
+```
+
+The command builds the locked release binary and packages it with NSIS. The packaging tool downloads its Windows packaging tools on first use. For version 0.1.0 the default paths are shown below.
+
+| Purpose | Windows path |
+|---|---|
+| Installer build output | `target\x86_64-pc-windows-msvc\release\projectq_0.1.0_x64-setup.exe` |
+| Executable used as the payload | `target\x86_64-pc-windows-msvc\release\projectq.exe` |
+| Default Setup installation | `%LOCALAPPDATA%\ProjectQ\projectq.exe` |
+| Uninstaller | `uninstall.exe` in the selected installation folder, also registered in **Installed apps** |
+| Default settings | `%APPDATA%\projectq\settings.toml` |
+
+`CARGO_TARGET_DIR` or Cargo's `build.target-dir` replaces the leading `target` in both build paths. The packager prints the final installer path. Setup remembers a custom installation folder on reinstall and preserves settings on uninstall. For direct CLI installation, `cargo install --path . --locked` places the executable in Cargo's install root under `bin`, usually `%USERPROFILE%\.cargo\bin`. [Cargo install](https://doc.rust-lang.org/cargo/commands/cargo-install.html) · [cargo-packager](https://github.com/crabnebula-dev/cargo-packager)
 
 ## Use a registry
 

@@ -4,6 +4,16 @@ Run `cargo test --locked` for disposable configuration fixtures, credential rota
 
 ## Windows
 
+The installer smoke test runs in a disposable Windows user profile. It installs the default and a custom destination containing spaces, compares the installed executable with the release payload, launches the demo inventory, and checks the Start menu shortcut and uninstall registration. It repeats the install and verifies that uninstall preserves the user's settings and an unrelated file in the application directory. The Windows CI job also sets a custom Cargo target directory containing spaces.
+
+The x64 setup executable passed this test under Wine 11.20 from both the default Cargo target directory and a redirected target directory containing spaces.
+
+```powershell
+cargo installer
+$release = "target\x86_64-pc-windows-msvc\release"
+python scripts/windows_installer_smoke.py "$release\projectq_0.1.0_x64-setup.exe" "$release\projectq.exe"
+```
+
 The Windows build uses native Windows file access control and DPAPI. The GitHub Actions workflow runs formatting, Clippy, tests and a release build on hosted Windows and Ubuntu runners when Actions is available for the repository. It can also be started from the Actions tab.
 
 The x64 Windows executable was cross-compiled using LLVM-MinGW. All 15 tests passed on Linux and in the Windows test binary under Wine 11.20. This covered Windows ACL writes, NuGet DPAPI encryption, settings moves without symlink privileges, case-insensitive NuGet filenames, folder-feed paths and Windows configuration discovery. Interactive Windows Terminal behavior and enterprise credential providers still need verification on native Windows.
