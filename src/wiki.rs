@@ -42,7 +42,7 @@ pub fn reference(c: &Context, i: &Inventory, r: Option<&Remote>) -> Reference {
         Vcpkg => (
             "Add a Git entry to the registries array",
             "Remove that registries array entry",
-            "Include kind, repository, baseline and packages. Use a full Git commit as the baseline. ProjectQ can edit standalone configuration or an embedded vcpkg-configuration object.",
+            "Include kind, repository, baseline and packages. Use a full Git commit as the baseline. Repositor can edit standalone configuration or an embedded vcpkg-configuration object.",
         ),
         Cargo => (
             "Set [registries.NAME] index = \"URL\"",
@@ -57,7 +57,7 @@ pub fn reference(c: &Context, i: &Inventory, r: Option<&Remote>) -> Reference {
         Pip => (
             "pip config --user set global.index-url URL",
             "pip config --user unset global.index-url",
-            "These commands set or remove the primary index override. Extra indexes share the extra-index-url option. ProjectQ changes one URL at a time. pip config debug lists the configuration layers.",
+            "These commands set or remove the primary index override. Extra indexes share the extra-index-url option. Repositor changes one URL at a time. pip config debug lists the configuration layers.",
         ),
         Twine => (
             "Add NAME to index-servers and add [NAME] repository = URL",
@@ -137,7 +137,7 @@ pub fn reference(c: &Context, i: &Inventory, r: Option<&Remote>) -> Reference {
         Go => (
             "go env -w GOPROXY=URL,direct",
             "go env -u GOPROXY",
-            "These commands replace or clear the entire persistent override. ProjectQ edits one proxy at a time and retains fallback order. go env GOENV prints the path.",
+            "These commands replace or clear the entire persistent override. Repositor edits one proxy at a time and retains fallback order. go env GOENV prints the path.",
         ),
         Maven => (
             "Add a repository in the POM or a mirror in settings.xml",
@@ -147,7 +147,7 @@ pub fn reference(c: &Context, i: &Inventory, r: Option<&Remote>) -> Reference {
         Gradle => (
             "Add maven { url = uri(\"URL\") } inside repositories",
             "Remove that repository declaration",
-            "Check dependencyResolutionManagement in settings.gradle(.kts) and repositories blocks in build scripts. ProjectQ reads literal declarations without running the build.",
+            "Check dependencyResolutionManagement in settings.gradle(.kts) and repositories blocks in build scripts. Repositor reads literal declarations without running the build.",
         ),
         Conda => (
             "conda config --add channels URL",

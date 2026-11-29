@@ -22,7 +22,7 @@ def private_feed(directory):
         subprocess.run(["openssl", *args], cwd=directory, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-            "-subj", "/CN=ProjectQ Test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+            "-subj", "/CN=Repositor Test CA", "-addext", "basicConstraints=critical,CA:TRUE",
             "-addext", "keyUsage=critical,keyCertSign,cRLSign",
             "-keyout", "ca.key", "-out", "ca.pem")
     openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost",
@@ -121,7 +121,7 @@ def nuget():
                    SSL_CERT_FILE=str(cert), DOTNET_CLI_HOME=str(home),
                    DOTNET_NOLOGO="1", DOTNET_CLI_TELEMETRY_OPTOUT="1")
         names = [line.split("  (")[0] for line in subprocess.check_output(
-            [ROOT / "target/debug/projectq", "--list"], env=env, cwd=project, text=True,
+            [ROOT / "target/debug/repositor", "--list"], env=env, cwd=project, text=True,
         ).splitlines() if line and not line.startswith(" ")]
         t = Terminal(112, 29, args=(), env=env, cwd=project)
         try:
@@ -208,7 +208,7 @@ def docker():
                    SSL_CERT_FILE=str(cert), DOCKER_CONFIG=str(config.parent),
                    DOCKER_HOST=f"unix://{tmp}/engine.sock")
         names = [line.split("  (")[0] for line in subprocess.check_output(
-            [ROOT / "target/debug/projectq", "--list"], env=env, cwd=home, text=True,
+            [ROOT / "target/debug/repositor", "--list"], env=env, cwd=home, text=True,
         ).splitlines() if line and not line.startswith(" ")]
         t = Terminal(112, 29, args=(), env=env, cwd=home)
         try:
@@ -248,7 +248,7 @@ def conan():
                    XDG_CONFIG_HOME=str(home / ".config"), SSL_CERT_FILE=str(cert),
                    REQUESTS_CA_BUNDLE=str(cert))
         names = [line.split("  (")[0] for line in subprocess.check_output(
-            [ROOT / "target/debug/projectq", "--list"], env=env, cwd=home, text=True,
+            [ROOT / "target/debug/repositor", "--list"], env=env, cwd=home, text=True,
         ).splitlines() if line and not line.startswith(" ")]
         t = Terminal(112, 29, args=(), env=env, cwd=home)
         try:

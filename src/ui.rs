@@ -220,7 +220,7 @@ pub fn draw(f: &mut Frame, app: &App) {
         wrapped(
             f,
             area,
-            "ProjectQ\nResize to 32 × 10 or larger\nq to quit".into(),
+            "Repositor\nResize to 32 × 10 or larger\nq to quit".into(),
             ink(FG),
         );
         return;
@@ -258,7 +258,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     .areas(top);
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled("ProjectQ", bold(FG)),
+            Span::styled("Repositor", bold(FG)),
             Span::styled("  /  ", ink(EDGE)),
             Span::styled(section, ink(MUTED)),
         ])),

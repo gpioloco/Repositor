@@ -33,7 +33,7 @@ fn agent() -> Agent {
         .max_redirects(0)
         .max_redirects_will_error(false)
         .http_status_as_error(false)
-        .user_agent("ProjectQ/0.1")
+        .user_agent(concat!("Repositor/", env!("CARGO_PKG_VERSION")))
         .tls_config(
             TlsConfig::builder()
                 .root_certs(RootCerts::PlatformVerifier)
@@ -175,7 +175,7 @@ fn native(c: &Context, k: Kind, r: &Remote, u: &Url) -> Result<String> {
                     .args([
                         "package",
                         "search",
-                        "projectq-feed-check",
+                        "repositor-feed-check",
                         "--take",
                         "1",
                         "--source",

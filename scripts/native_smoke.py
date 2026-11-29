@@ -1,4 +1,4 @@
-"""Check ProjectQ writes with actual Conan 2 and NuGet CLIs in a disposable home."""
+"""Check Repositor writes with actual Conan 2 and NuGet CLIs in a disposable home."""
 import json
 import os
 from pathlib import Path
@@ -33,7 +33,7 @@ def main():
         xml.write_text('<configuration><packageSources><add key="LabFeed" '
                        'value="https://feed.example.org/index.json" /></packageSources></configuration>')
         cli("conan", "remote", "list", "-f", "json")
-        names = [line.split("  (")[0] for line in cli(ROOT / "target/debug/projectq", "--list").splitlines()
+        names = [line.split("  (")[0] for line in cli(ROOT / "target/debug/repositor", "--list").splitlines()
                  if line and not line.startswith(" ")]
         t = Terminal(100, 26, args=(), env=env, cwd=project)
         try:

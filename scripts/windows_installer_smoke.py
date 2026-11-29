@@ -9,8 +9,8 @@ import time
 import winreg
 
 
-UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ProjectQ"
-LOCATION = r"Software\ProjectQ\ProjectQ"
+UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Repositor"
+LOCATION = r"Software\Repositor\Repositor"
 
 
 def registry(key, name):
@@ -31,12 +31,12 @@ def install(setup, destination=None):
 
 
 def verify(directory, expected_hash, start_menu):
-    exe = directory / "projectq.exe"
+    exe = directory / "repositor.exe"
     assert hashlib.sha256(exe.read_bytes()).digest() == expected_hash, exe
     assert Path(registry(UNINSTALL, "InstallLocation").strip('"')) == directory
     assert Path(registry(UNINSTALL, "UninstallString").strip('"')) == directory / "uninstall.exe"
-    assert any(start_menu.rglob("ProjectQ.lnk")), "Start menu shortcut missing"
-    assert subprocess.check_output([exe, "--version"], text=True, timeout=20).startswith("projectq ")
+    assert any(start_menu.rglob("Repositor.lnk")), "Start menu shortcut missing"
+    assert subprocess.check_output([exe, "--version"], text=True, timeout=20).startswith("repositor ")
     assert "NuGet" in subprocess.check_output([exe, "--demo", "--list"], timeout=30).decode("utf-8")
 
 
@@ -45,7 +45,7 @@ def uninstall(directory):
     deadline = time.monotonic() + 45
     # The uninstaller can relaunch itself from TEMP to delete its original file.
     while time.monotonic() < deadline:
-        if (not (directory / "projectq.exe").exists()
+        if (not (directory / "repositor.exe").exists()
                 and not (directory / "uninstall.exe").exists()
                 and registry(UNINSTALL, "DisplayName") is None):
             return
@@ -60,17 +60,17 @@ def main():
     args = parser.parse_args()
     setup = args.setup.resolve(strict=True)
     expected = hashlib.sha256(args.payload.read_bytes()).digest()
-    default = Path(os.environ["LOCALAPPDATA"]) / "ProjectQ"
+    default = Path(os.environ["LOCALAPPDATA"]) / "Repositor"
     roaming = Path(os.environ["APPDATA"])
-    settings = roaming / "projectq" / "settings.toml"
+    settings = roaming / "repositor" / "settings.toml"
     menu = roaming / "Microsoft/Windows/Start Menu/Programs"
-    if (default.exists() or settings.parent.exists() or any(menu.rglob("ProjectQ.lnk"))
+    if (default.exists() or settings.parent.exists() or any(menu.rglob("Repositor.lnk"))
             or registry(UNINSTALL, "DisplayName") or registry(LOCATION, "")):
-        raise SystemExit("Use a disposable Windows user profile without an existing ProjectQ installation.")
+        raise SystemExit("Use a disposable Windows user profile without an existing Repositor installation.")
     settings.parent.mkdir()
     sample = b"# installer test\n"
     settings.write_bytes(sample)
-    with tempfile.TemporaryDirectory(prefix="ProjectQ setup ") as tmp:
+    with tempfile.TemporaryDirectory(prefix="Repositor setup ") as tmp:
         custom = Path(tmp) / "Custom app directory"
         for directory in (default, custom):
             install(setup, custom if directory == custom else None)
@@ -82,7 +82,7 @@ def main():
             uninstall(directory)
             assert marker.read_text() == "keep"
             assert settings.read_bytes() == sample
-            assert not any(menu.rglob("ProjectQ.lnk"))
+            assert not any(menu.rglob("Repositor.lnk"))
             marker.unlink()
             directory.rmdir()
             print(f"Verified install, reinstall and uninstall in {directory}", flush=True)

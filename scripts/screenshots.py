@@ -1,4 +1,4 @@
-"""Render screenshots from a real PTY running projectq --demo (Pillow and pyte)."""
+"""Render screenshots from a real PTY running repositor --demo (Pillow and pyte)."""
 import codecs
 import fcntl
 import os
@@ -29,7 +29,7 @@ class Terminal:
         env = dict(os.environ if env is None else env, TERM="xterm-256color")
         env.pop("NO_COLOR", None)
         self.proc = subprocess.Popen(
-            [ROOT / "target/debug/projectq", *args], cwd=cwd, env=env,
+            [ROOT / "target/debug/repositor", *args], cwd=cwd, env=env,
             stdin=slave, stdout=slave, stderr=slave,
         )
 
@@ -100,6 +100,7 @@ def main():
     t = Terminal(96, 25)
     try:
         t.expect("Package managers")
+        assert "Repositor" in t.screen.display[1]
         t.keys("j", "center2.conan.io")
         t.save("inventory")
         t.keys("l", "Reachability")

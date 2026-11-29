@@ -833,37 +833,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "projectq"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "crossterm",
- "dunce",
- "glob",
- "ratatui",
- "roxmltree",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "shell-words",
- "signal-hook",
- "tempfile",
- "toml",
- "toml_edit",
- "unicode-width",
- "ureq",
- "url",
- "wait-timeout",
- "windows-sys 0.61.2",
- "yaml-edit",
-]
-
-[[package]]
-name = "projectq-installer"
-version = "0.1.0"
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -952,6 +921,37 @@ checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
  "bitflags",
 ]
+
+[[package]]
+name = "repositor"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "crossterm",
+ "dunce",
+ "glob",
+ "ratatui",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "shell-words",
+ "signal-hook",
+ "tempfile",
+ "toml",
+ "toml_edit",
+ "unicode-width",
+ "ureq",
+ "url",
+ "wait-timeout",
+ "windows-sys 0.61.2",
+ "yaml-edit",
+]
+
+[[package]]
+name = "repositor-installer"
+version = "0.1.0"
 
 [[package]]
 name = "ring"

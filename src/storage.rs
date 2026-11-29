@@ -16,6 +16,7 @@ fn dir_lock(dir: &Path) -> Result<File> {
     let f = File::open(dir)?;
     #[cfg(windows)]
     let f = {
+        // Both generations must take the same lock when editing a native config.
         let path = std::env::temp_dir().join(format!(
             "projectq-{:016x}.lock",
             revision(&dunce::canonicalize(dir)?.to_string_lossy().to_lowercase())
@@ -34,7 +35,21 @@ fn dir_lock(dir: &Path) -> Result<File> {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Locator {
-    projectq_settings_location: PathBuf,
+    #[serde(alias = "projectq_settings_location")]
+    settings_location: PathBuf,
+}
+
+pub fn default_settings_path(config_dir: &Path) -> Result<PathBuf> {
+    let current = config_dir.join("repositor/settings.toml");
+    let previous = config_dir.join("projectq/settings.toml");
+    for path in [&current, &previous] {
+        match fs::symlink_metadata(path) {
+            Ok(_) => return Ok(path.clone()),
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(e).with_context(|| format!("Cannot inspect {}", path.display())),
+        }
+    }
+    Ok(current)
 }
 
 fn settings_path(path: &Path) -> Result<PathBuf> {
@@ -51,10 +66,10 @@ fn settings_path(path: &Path) -> Result<PathBuf> {
                 break;
             };
             ensure!(
-                seen.insert(cur) && seen.len() <= 32 && l.projectq_settings_location.is_absolute(),
+                seen.insert(cur) && seen.len() <= 32 && l.settings_location.is_absolute(),
                 "Invalid settings location chain"
             );
-            cur = resolved(&l.projectq_settings_location)?;
+            cur = resolved(&l.settings_location)?;
         }
         Ok(cur)
     }
@@ -66,7 +81,7 @@ fn write_alias(target: &Path, dest: &Path) -> Result<()> {
     fs::write(
         dest,
         toml::to_string(&Locator {
-            projectq_settings_location: target.to_owned(),
+            settings_location: target.to_owned(),
         })?,
     )?;
     Ok(())
@@ -84,7 +99,7 @@ fn alias_target(path: &Path) -> Result<Option<PathBuf>> {
     {
         Ok(read(path)?
             .and_then(|s| toml::from_str::<Locator>(&s).ok())
-            .map(|l| l.projectq_settings_location))
+            .map(|l| l.settings_location))
     }
 }
 
@@ -199,7 +214,7 @@ impl Store {
         let settings = match &data {
             Some(text) => toml::from_str(text).map_err(|_| {
                 anyhow!(
-                    "Invalid ProjectQ settings. Check the TOML file at {}",
+                    "Invalid Repositor settings. Check the TOML file at {}",
                     path.display()
                 )
             })?,
@@ -252,7 +267,7 @@ impl Store {
         ensure!(
             settings_path(&old_path)? == old_path
                 && read(&old_path)?.as_deref().map(revision) == self.rev,
-            "Settings changed. Reopen ProjectQ"
+            "Settings changed. Reopen Repositor"
         );
         let alias = match fs::symlink_metadata(&new_path) {
             Ok(_) => {
@@ -299,6 +314,37 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rename_preserves_existing_settings_and_prefers_the_new_default() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let current = dir.path().join("repositor/settings.toml");
+        let previous = dir.path().join("projectq/settings.toml");
+        assert_eq!(default_settings_path(dir.path())?, current);
+
+        let mut store = Store::open(previous.clone())?;
+        store.save(|settings| settings.brand_icons = false)?;
+        assert_eq!(default_settings_path(dir.path())?, previous);
+        let custom = dir.path().join("custom.toml");
+        store.relocate(&custom)?;
+        #[cfg(windows)]
+        {
+            let pointer = fs::read_to_string(&previous)?;
+            assert!(pointer.starts_with("settings_location ="));
+            fs::write(
+                &previous,
+                pointer.replacen("settings_location", "projectq_settings_location", 1),
+            )?;
+        }
+        let reopened = Store::open(default_settings_path(dir.path())?)?;
+        assert_eq!(reopened.path, custom);
+        assert!(!reopened.settings.brand_icons);
+
+        Store::open(current.clone())?.save(|settings| settings.brand_icons = true)?;
+        assert_eq!(default_settings_path(dir.path())?, current);
+        assert!(Store::open(current)?.settings.brand_icons);
+        Ok(())
+    }
+
     #[test]
     fn relocation_survives_restart_and_refuses_conflicts() -> Result<()> {
         let dir = tempfile::tempdir()?;

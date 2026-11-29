@@ -1,5 +1,5 @@
 [alias]
-installer = "run --quiet --locked --package projectq-installer --"
+installer = "run --quiet --locked --package repositor-installer --"
 
 # The Windows release can run on machines without the Visual C++ redistributable.
 [target.x86_64-pc-windows-msvc]

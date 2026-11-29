@@ -13,11 +13,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            binary: projectq.exe
-            artifact: projectq-windows-x64
+            binary: repositor.exe
+            artifact: repositor-windows-x64
           - os: ubuntu-latest
-            binary: projectq
-            artifact: projectq-linux-x64
+            binary: repositor
+            artifact: repositor-linux-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -39,19 +39,19 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'ProjectQ installer target'
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'Repositor installer target'
           cargo +stable installer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $metadata = cargo +stable metadata --no-deps --format-version 1 | ConvertFrom-Json
-          $version = ($metadata.packages | Where-Object name -eq 'projectq').version
+          $version = ($metadata.packages | Where-Object name -eq 'repositor').version
           $release = Join-Path $metadata.target_directory 'x86_64-pc-windows-msvc/release'
-          $setup = Join-Path $release "projectq_${version}_x64-setup.exe"
-          python scripts/windows_installer_smoke.py $setup (Join-Path $release 'projectq.exe')
+          $setup = Join-Path $release "repositor_${version}_x64-setup.exe"
+          python scripts/windows_installer_smoke.py $setup (Join-Path $release 'repositor.exe')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "path=$setup" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
-          name: projectq-windows-x64-installer
+          name: repositor-windows-x64-installer
           path: ${{ steps.installer.outputs.path }}
           if-no-files-found: error

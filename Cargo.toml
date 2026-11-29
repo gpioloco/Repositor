@@ -1,9 +1,10 @@
 [package]
-name = "projectq"
+name = "repositor"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.91"
 description = "A terminal workbench for package registries"
+repository = "https://github.com/gpioloco/Repositor"
 
 [workspace]
 members = ["tools/installer"]
@@ -11,9 +12,9 @@ default-members = ["."]
 resolver = "3"
 
 [package.metadata.packager]
-product-name = "ProjectQ"
-identifier = "io.github.gpioloco.projectq"
-publisher = "ProjectQ"
+product-name = "Repositor"
+identifier = "io.github.gpioloco.repositor"
+publisher = "Repositor"
 formats = ["nsis"]
 
 [package.metadata.packager.nsis]

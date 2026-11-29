@@ -51,13 +51,13 @@ use std::{
 };
 use storage::Store;
 
-const USAGE: &str = "ProjectQ · package registry inventory
+const USAGE: &str = "Repositor · package registry inventory
 
-Usage: projectq [--demo] [--list] [--config PATH]
+Usage: repositor [--demo] [--list] [--config PATH]
 
   --demo         Open temporary example configurations
   --list         Print the inventory and exit
-  --config PATH  Use a specific ProjectQ settings file
+  --config PATH  Use a specific Repositor settings file
   --version      Print the version
   --help         Show this help
 
@@ -179,7 +179,7 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             Some("--version" | "-V") => {
-                println!("projectq {}", env!("CARGO_PKG_VERSION"));
+                println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             Some("--demo") => demo = true,
@@ -190,7 +190,7 @@ fn main() -> Result<()> {
                         .ok_or_else(|| anyhow!("--config needs a file path"))?,
                 ))
             }
-            _ => bail!("Unknown option. Use projectq --help"),
+            _ => bail!("Unknown option. Use repositor --help"),
         }
     }
     ensure!(
@@ -220,10 +220,15 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let path = config
-        .or_else(|| ctx.var("PROJECTQ_CONFIG").map(PathBuf::from))
-        .map(|p| ctx.cwd.join(p))
-        .unwrap_or_else(|| ctx.xdg.join("projectq/settings.toml"));
+    let explicit = config.or_else(|| {
+        ctx.var("REPOSITOR_CONFIG")
+            .or_else(|| ctx.var("PROJECTQ_CONFIG"))
+            .map(PathBuf::from)
+    });
+    let path = match explicit {
+        Some(path) => ctx.cwd.join(path),
+        None => storage::default_settings_path(&ctx.xdg)?,
+    };
     let app = App::new(ctx, Store::open(path)?);
     interactive(app)
 }
