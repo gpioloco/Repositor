@@ -14,9 +14,11 @@ jobs:
         include:
           - os: windows-latest
             binary: repositor.exe
+            shortcut: rrr.exe
             artifact: repositor-windows-x64
           - os: ubuntu-latest
             binary: repositor
+            shortcut: rrr
             artifact: repositor-linux-x64
     runs-on: ${{ matrix.os }}
     steps:
@@ -27,10 +29,13 @@ jobs:
       - run: cargo +stable test --locked
       - run: cargo +stable build --locked --release
       - run: ./target/release/${{ matrix.binary }} --demo --list
+      - run: ./target/release/${{ matrix.shortcut }} --version
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: target/release/${{ matrix.binary }}
+          path: |
+            target/release/${{ matrix.binary }}
+            target/release/${{ matrix.shortcut }}
       - name: Install the packaging tool
         if: runner.os == 'Windows'
         run: cargo +stable install cargo-packager --version 0.11.8 --locked

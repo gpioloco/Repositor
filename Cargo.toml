@@ -2,6 +2,7 @@
 name = "repositor"
 version = "0.1.0"
 edition = "2024"
+default-run = "repositor"
 rust-version = "1.91"
 description = "A terminal workbench for package registries"
 repository = "https://github.com/gpioloco/Repositor"
