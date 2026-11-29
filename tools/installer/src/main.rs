@@ -70,13 +70,11 @@ fn run() -> Result<(), String> {
         })
         .and_then(|msg| msg["executable"].as_str().map(str::to_owned))
         .ok_or("Cargo did not report the Windows installer helper")?;
+    let hooks = Path::new(env!("CARGO_MANIFEST_DIR")).join("user-path.nsh");
     let status = Command::new(&cargo)
         .current_dir(&root)
         .env("REPOSITOR_PATH_HELPER", helper)
-        .env(
-            "REPOSITOR_NSIS_HOOKS",
-            root.join("tools/installer/user-path.nsh"),
-        )
+        .env("REPOSITOR_NSIS_HOOKS", hooks)
         .args([
             "packager",
             "--release",
