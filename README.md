@@ -1,28 +1,28 @@
-# ProjectQ
+# Repositor
 
-Inspect package registries, check access, and replace expired credentials from one Rust TUI. ProjectQ detects installed clients and recognized configuration files when it opens. It supports Windows and Linux.
+Inspect package registries, check access, and replace expired credentials from one Rust TUI. Repositor detects installed clients and recognized configuration files when it opens. It supports Windows and Linux.
 
 ![Package manager inventory with Conan selected and three configured repositories](docs/screenshots/inventory.png)
 
 ## Run
 
-On Windows x64, run `projectq_0.1.0_x64-setup.exe` and launch **ProjectQ** from the Start menu. From a project directory, PowerShell can launch the default installation with `& "$env:LOCALAPPDATA\ProjectQ\projectq.exe"`. Setup runs for the current user and lets you choose a different folder.
+On Windows x64, run `repositor_0.1.0_x64-setup.exe` and launch **Repositor** from the Start menu. From a project directory, PowerShell can launch the default installation with `& "$env:LOCALAPPDATA\Repositor\repositor.exe"`. Setup runs for the current user and lets you choose a different folder.
 
-With a packaged build, extract the archive and open a terminal in the extracted directory. Run `.\projectq.exe` on Windows or `./projectq` on Linux. Add `--demo` to try repository edits and the settings panel with disposable data.
+With a packaged build, extract the archive and open a terminal in the extracted directory. Run `.\repositor.exe` on Windows or `./repositor` on Linux. Add `--demo` to try repository edits and the settings panel with disposable data.
 
 From a checkout, use a Rust 1.91 or newer toolchain.
 
 ```sh
 cargo install --path . --locked
-projectq
+repositor
 ```
 
-Open it from your project directory to include project-level configuration. On Windows, run `projectq.exe` in Windows Terminal or PowerShell. For a local build, use `cargo run --locked`. Brand icons use a Nerd Font. Choose **Settings → Icon style** for plain marks.
+Open it from your project directory to include project-level configuration. On Windows, run `repositor.exe` in Windows Terminal or PowerShell. For a local build, use `cargo run --locked`. Brand icons use a Nerd Font. Choose **Settings → Icon style** for plain marks.
 
 ```sh
-projectq --demo
-projectq --list
-projectq --config "C:\Tools\ProjectQ\settings.toml"
+repositor --demo
+repositor --list
+repositor --config "C:\Tools\Repositor\settings.toml"
 ```
 
 The demo uses temporary files and keeps network checks offline. Edits disappear when you quit. `--list` prints the inventory for use in a regular console. Piped output uses that format automatically.
@@ -40,11 +40,11 @@ The command builds the locked release binary and packages it with NSIS. The pack
 
 | Purpose | Windows path |
 |---|---|
-| Installer build output | `target\x86_64-pc-windows-msvc\release\projectq_0.1.0_x64-setup.exe` |
-| Executable used as the payload | `target\x86_64-pc-windows-msvc\release\projectq.exe` |
-| Default Setup installation | `%LOCALAPPDATA%\ProjectQ\projectq.exe` |
+| Installer build output | `target\x86_64-pc-windows-msvc\release\repositor_0.1.0_x64-setup.exe` |
+| Executable used as the payload | `target\x86_64-pc-windows-msvc\release\repositor.exe` |
+| Default Setup installation | `%LOCALAPPDATA%\Repositor\repositor.exe` |
 | Uninstaller | `uninstall.exe` in the selected installation folder, also registered in **Installed apps** |
-| Default settings | `%APPDATA%\projectq\settings.toml` |
+| Default settings | `%APPDATA%\repositor\settings.toml` |
 
 `CARGO_TARGET_DIR` or Cargo's `build.target-dir` replaces the leading `target` in both build paths. The packager prints the final installer path. Setup remembers a custom installation folder on reinstall and preserves settings on uninstall. For direct CLI installation, `cargo install --path . --locked` places the executable in Cargo's install root under `bin`, usually `%USERPROFILE%\.cargo\bin`. [Cargo install](https://doc.rust-lang.org/cargo/commands/cargo-install.html) · [cargo-packager](https://github.com/crabnebula-dev/cargo-packager)
 
@@ -59,24 +59,28 @@ The command builds the locked release binary and packages it with NSIS. The pack
 
 ![Conan repository screen with reachability, credential state and native command reference](docs/screenshots/conan.png)
 
-For example, open **NuGet**, select an engineering feed and press **L**. Enter the new username and token. ProjectQ preserves the source URL and package mappings. On Windows it writes a NuGet-compatible, current-user DPAPI password. On Linux the form identifies the private plaintext credential file. **v → NuGet feed read** checks a protected feed through the .NET SDK.
+For example, open **NuGet**, select an engineering feed and press **L**. Enter the new username and token. Repositor preserves the source URL and package mappings. On Windows it writes a NuGet-compatible, current-user DPAPI password. On Linux the form identifies the private plaintext credential file. **v → NuGet feed read** checks a protected feed through the .NET SDK.
 
 On a narrow terminal, the wiki stays below the list. Press **Enter** for the selected endpoint and its check results. [NuGet at 48 columns](docs/screenshots/nuget-narrow.png)
 
-For **Docker**, use **a → Registry login** to add a host, **L** to rotate its login and **d** to log out. ProjectQ passes the token to Docker through standard input. Daemon mirrors have their own add/edit/remove operations. Apply mirror changes to the relevant Docker daemon before testing pulls.
+For **Docker**, use **a → Registry login** to add a host, **L** to rotate its login and **d** to log out. Repositor passes the token to Docker through standard input. Daemon mirrors have their own add/edit/remove operations. Apply mirror changes to the relevant Docker daemon before testing pulls.
 
 ## Settings
 
 Press **s** to open Settings. **a** adds a key and value, **e** edits the selection, and **d** removes a key. Values are masked. Verification forms let you select a stored key. In re-login forms, enter `@BUILD_TOKEN` to use a key named `BUILD_TOKEN`.
 
-| Platform | Default ProjectQ settings |
+| Platform | Default Repositor settings |
 |---|---|
-| Windows | `%APPDATA%\projectq\settings.toml` |
-| Linux | `$XDG_CONFIG_HOME/projectq/settings.toml`, falling back to `~/.config/projectq/settings.toml` |
+| Windows | `%APPDATA%\repositor\settings.toml` |
+| Linux | `$XDG_CONFIG_HOME/repositor/settings.toml`, falling back to `~/.config/repositor/settings.toml` |
 
 Settings and optional values share one TOML file. Stored values are **plaintext**. New writes use mode `0600` on Linux or a protected Windows ACL granting access to the current account and SYSTEM. Package managers continue to own their native logins. Startup reads registry definitions and leaves the optional store empty until you add a value.
 
-Select **Config file** and enter an absolute path to move the file. An alias at its old location keeps future launches working. Linux uses a symlink and Windows uses a location-only pointer. `--config` and `PROJECTQ_CONFIG` also select a file.
+Select **Config file** and enter an absolute path to move the file. An alias at its old location keeps future launches working. Linux uses a symlink and Windows uses a location-only pointer. `--config` and `REPOSITOR_CONFIG` also select a file.
+
+**Upgrading from ProjectQ.** Repositor opens your existing settings and stored values in place, including a settings file you previously moved. If both default files exist, it opens the Repositor file. An explicit `--config` takes priority over `REPOSITOR_CONFIG`, followed by the legacy `PROJECTQ_CONFIG` override. The Windows installer creates a separate **Repositor** entry in Installed apps. You can uninstall **ProjectQ** there after switching.
+
+To reconnect an existing Git checkout, run `git remote set-url origin https://github.com/gpioloco/Repositor.git`.
 
 ![Settings panel with the config location and a masked variable](docs/screenshots/settings.png)
 
@@ -105,7 +109,7 @@ The [manager guide](docs/manager-guide.md) covers all 28 clients, supported oper
 | Rejected / denied | A 401 rejects the credential. A 403 can also indicate insufficient scope. |
 | Inconclusive | The server redirected, lacked the expected identity API, or the client could not establish authenticated access. |
 
-ProjectQ’s direct credential requests require HTTPS and keep redirects disabled. It does not publish packages to test upload-only credentials. Full-length results remain available in repository details. Check results last for the session and clear on rescan.
+Repositor’s direct credential requests require HTTPS and keep redirects disabled. It does not publish packages to test upload-only credentials. Full-length results remain available in repository details. Check results last for the session and clear on rescan.
 
 ## Development
 

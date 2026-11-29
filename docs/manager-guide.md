@@ -1,13 +1,13 @@
 # Package manager reference
 
-ProjectQ inventories repository definitions for the current user, working directory and supported system locations on Windows and Linux. It shows where each definition came from. Two entries with the same name can legitimately belong to different files. A built-in row is a reference endpoint. Overrides, profile activation, priority, replacement, allowlists and client-specific merge rules determine what an actual install uses.
+Repositor inventories repository definitions for the current user, working directory and supported system locations on Windows and Linux. It shows where each definition came from. Two entries with the same name can legitimately belong to different files. A built-in row is a reference endpoint. Overrides, profile activation, priority, replacement, allowlists and client-specific merge rules determine what an actual install uses.
 
 | Client | Repository model and implementation reference |
 |---|---|
-| WinGet | The native source export contains one JSON object per source, including its name, argument, type and explicit-search flag. ProjectQ uses the native client for add and remove. Changing a source address requires adding a replacement. [WinGet sources](https://learn.microsoft.com/en-us/windows/package-manager/winget/source) |
-| Chocolatey | Named XML sources in ChocolateyInstall/config/chocolatey.config store the endpoint, disabled flag, priority and optional credentials. ProjectQ preserves other settings. [Chocolatey sources](https://docs.chocolatey.org/en-us/choco/commands/source/) |
+| WinGet | The native source export contains one JSON object per source, including its name, argument, type and explicit-search flag. Repositor uses the native client for add and remove. Changing a source address requires adding a replacement. [WinGet sources](https://learn.microsoft.com/en-us/windows/package-manager/winget/source) |
+| Chocolatey | Named XML sources in ChocolateyInstall/config/chocolatey.config store the endpoint, disabled flag, priority and optional credentials. Repositor preserves other settings. [Chocolatey sources](https://docs.chocolatey.org/en-us/choco/commands/source/) |
 | Scoop | Buckets have Git origins under the Scoop installation. Native bucket commands add and remove checkouts. Updating the origin changes a selected bucket's remote URL. [Scoop buckets](https://github.com/ScoopInstaller/Scoop/wiki/Buckets) |
-| vcpkg | Git registries have a repository, a baseline commit and package patterns. ProjectQ reads standalone and embedded configuration, plus filesystem and artifact locations. [vcpkg configuration](https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-configuration-json) |
+| vcpkg | Git registries have a repository, a baseline commit and package patterns. Repositor reads standalone and embedded configuration, plus filesystem and artifact locations. [vcpkg configuration](https://learn.microsoft.com/en-us/vcpkg/reference/vcpkg-configuration-json) |
 | Cargo | Read named registry indexes and source replacements from Cargo home and ancestor configurations. Sparse indexes have a distinct URL scheme. Credential providers are separate. [Cargo configuration](https://doc.rust-lang.org/cargo/reference/config.html) · [Registry authentication](https://doc.rust-lang.org/cargo/reference/registry-authentication.html) |
 | Conan 2 | Ordered, named remotes have URL, TLS policy, enabled state and potentially package filters. The CLI has native add, update, remove, enable, disable and noninteractive authentication operations. [Conan remote](https://docs.conan.io/2/reference/commands/remote.html) |
 | pip | Read install indexes and find-links across global, user and environment files. A single extra-index-url option can contain several URLs on continuation lines. Environment variables can override file settings. [Configuration](https://pip.pypa.io/en/stable/topics/configuration/) |
@@ -15,7 +15,7 @@ ProjectQ inventories repository definitions for the current user, working direct
 | Poetry | Project package sources and named publishing repositories serve different purposes. An implicit PyPI source depends on the project's source priorities. [Repositories](https://python-poetry.org/docs/repositories/) |
 | Twine | Publishing repository names appear in the distutils index-servers list. Each named section can have a repository endpoint and credentials. [PyPA .pypirc specification](https://packaging.python.org/en/latest/specifications/pypirc/) |
 | npm | The registry key controls the default, and scope-specific keys can override it. Credential keys are scoped by registry host and optionally path. [npmrc](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/) · [whoami](https://docs.npmjs.com/cli/v11/commands/npm-whoami/) |
-| pnpm | npm-compatible registry settings coexist with pnpm workspace settings. ProjectQ inspects npmrc and registry mappings in pnpm YAML files. [pnpm settings](https://pnpm.io/settings) |
+| pnpm | npm-compatible registry settings coexist with pnpm workspace settings. Repositor inspects npmrc and registry mappings in pnpm YAML files. [pnpm settings](https://pnpm.io/settings) |
 | Yarn | Modern Yarn uses yarnrc.yml and can set install, publish and scope registries. Classic Yarn can use yarnrc and npmrc. [Modern configuration](https://yarnpkg.com/configuration/yarnrc) · [Classic configuration](https://classic.yarnpkg.com/lang/en/docs/yarnrc/) |
 | Bun | bunfig.toml supports a string endpoint or a table with credentials, plus per-scope overrides. Bun also reads npmrc. [Scopes and registries](https://bun.com/docs/pm/scopes-registries) |
 | Docker | Client auths and credHelpers keys identify known registry hosts. A default credential store may know other hosts. Daemon registry-mirrors are a different feature for Docker Hub pulls. [Login and credential stores](https://docs.docker.com/reference/cli/docker/login/) · [Registry mirrors](https://docs.docker.com/docker-hub/image-library/mirror/) |
@@ -35,7 +35,7 @@ ProjectQ inventories repository definitions for the current user, working direct
 
 The optional brand glyphs come from the Nerd Fonts glyph map. Ecosystem glyphs stand in for clients without a dedicated brand mark. Plain two-character marks work with standard monospace fonts. [Nerd Fonts glyph map](https://github.com/ryanoasis/nerd-fonts/blob/master/glyphnames.json)
 
-NuGet associates credentials and package mappings with a feed name. Editing a feed URL keeps those associations. Removing a feed also removes its local credential and disabled flag. Mappings and credentials in other configuration files can still refer to that name. ProjectQ shows the first-run nuget.org default only when applicable.
+NuGet associates credentials and package mappings with a feed name. Editing a feed URL keeps those associations. Removing a feed also removes its local credential and disabled flag. Mappings and credentials in other configuration files can still refer to that name. Repositor shows the first-run nuget.org default only when applicable.
 
 NuGet also accepts local folders, relative paths and Windows network shares. For example, add a feed named **Offline** with the path `C:\Build Cache\NuGet` or `\\fileserver\packages`. **c** checks directory access with the current OS account. Relative paths resolve from the configuration file that defines the feed.
 
@@ -43,7 +43,7 @@ Re-login updates the closest project configuration that defines the named creden
 
 ## Operations by source type
 
-| Client or source type | Add, edit, remove in ProjectQ | Temporary disable | Same-URL re-login |
+| Client or source type | Add, edit, remove in Repositor | Temporary disable | Same-URL re-login |
 |---|---|---|---|
 | Conan 2 | Named JSON remotes, retaining order and filters | Yes | Native Conan login |
 | NuGet | XML sources, including project and user configs | Yes, including higher-priority flags | Named source credential, DPAPI on Windows |

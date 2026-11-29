@@ -1,4 +1,4 @@
-# Testing ProjectQ
+# Testing Repositor
 
 Run `cargo test --locked` for disposable configuration fixtures, credential rotation, preservation of neighboring entries, concurrent-edit checks, relocation, XML escaping, repository toggles and HTTP challenge handling. HTTP tests use synthetic credentials and a loopback service.
 
@@ -11,12 +11,12 @@ The x64 setup executable passed this test under Wine 11.20 from both the default
 ```powershell
 cargo installer
 $release = "target\x86_64-pc-windows-msvc\release"
-python scripts/windows_installer_smoke.py "$release\projectq_0.1.0_x64-setup.exe" "$release\projectq.exe"
+python scripts/windows_installer_smoke.py "$release\repositor_0.1.0_x64-setup.exe" "$release\repositor.exe"
 ```
 
 The Windows build uses native Windows file access control and DPAPI. The GitHub Actions workflow runs formatting, Clippy, tests and a release build on hosted Windows and Ubuntu runners when Actions is available for the repository. It can also be started from the Actions tab.
 
-The x64 Windows executable was cross-compiled using LLVM-MinGW. All 15 tests passed on Linux and in the Windows test binary under Wine 11.20. This covered Windows ACL writes, NuGet DPAPI encryption, settings moves without symlink privileges, case-insensitive NuGet filenames, folder-feed paths and Windows configuration discovery. Interactive Windows Terminal behavior and enterprise credential providers still need verification on native Windows.
+The x64 Windows executable was cross-compiled using LLVM-MinGW. All 16 tests passed on Linux and in the Windows test binary under Wine 11.20. They cover Windows ACL writes, NuGet DPAPI encryption, settings moves without symlink privileges, case-insensitive NuGet filenames, folder-feed paths and Windows configuration discovery. The rename regression test opens a pre-rename settings file, follows a relocated file and checks that the new default takes priority when both files exist. Interactive Windows Terminal behavior and enterprise credential providers still need verification on native Windows.
 
 ## Linux terminal and native clients
 
