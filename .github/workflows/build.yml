@@ -22,8 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable --no-self-update
-      - run: cargo +stable fmt --check
-      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable fmt --all --check
+      - run: cargo +stable clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
       - run: cargo +stable build --locked --release
       - run: ./target/release/${{ matrix.binary }} --demo --list
@@ -31,3 +31,27 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: target/release/${{ matrix.binary }}
+      - name: Install the packaging tool
+        if: runner.os == 'Windows'
+        run: cargo +stable install cargo-packager --version 0.11.8 --locked
+      - name: Build and exercise the Windows installer
+        id: installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'ProjectQ installer target'
+          cargo +stable installer
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $metadata = cargo +stable metadata --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'projectq').version
+          $release = Join-Path $metadata.target_directory 'x86_64-pc-windows-msvc/release'
+          $setup = Join-Path $release "projectq_${version}_x64-setup.exe"
+          python scripts/windows_installer_smoke.py $setup (Join-Path $release 'projectq.exe')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "path=$setup" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: projectq-windows-x64-installer
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
